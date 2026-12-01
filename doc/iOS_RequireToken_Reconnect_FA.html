@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reconnect و requireToken</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: same system as Scanner_Connection_Lifecycle_FA.html. Dark header band with a laser line, one RTL reading column; each state shows three lanes (scanner, phone false, phone true). */
+:root{
+  --bg:#f2f4f8; --surface:#ffffff; --surface-2:#e8ecf3; --fg:#131926; --muted:#566074; --line:#d3d9e4;
+  --accent:#2445c4; --accent-soft:#e3e8fb;
+  --guard:#0b7550; --guard-soft:#dcf1e7;
+  --gap:#975200; --gap-soft:#fbecd5;
+  --laser:#e0352b;
+  --band:#141b2b; --band-fg:#eef1f7; --band-muted:#aab4c7; --band-line:#34405a;
+  --f-display:"Vazirmatn",Tahoma,"Segoe UI",sans-serif;
+  --f-body:"Vazirmatn",Tahoma,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1219; --surface:#161c26; --surface-2:#1e2633; --fg:#e4e8ef; --muted:#9aa4b5; --line:#2b3444;
+    --accent:#86a0ff; --accent-soft:#1b2547;
+    --guard:#52d3a2; --guard-soft:#102b22;
+    --gap:#f1b65c; --gap-soft:#2e2312;
+    --laser:#ff5a4f;
+    --band:#19212f; --band-fg:#eef1f7; --band-muted:#a3adc0; --band-line:#36425a;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1219; --surface:#161c26; --surface-2:#1e2633; --fg:#e4e8ef; --muted:#9aa4b5; --line:#2b3444;
+  --accent:#86a0ff; --accent-soft:#1b2547;
+  --guard:#52d3a2; --guard-soft:#102b22;
+  --gap:#f1b65c; --gap-soft:#2e2312;
+  --laser:#ff5a4f;
+  --band:#19212f; --band-fg:#eef1f7; --band-muted:#a3adc0; --band-line:#36425a;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.9 var(--f-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin:0 auto;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+h1,h2,h3,h4{font-family:var(--f-display);text-wrap:balance;color:var(--fg)}
+a{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.mono{font-family:var(--f-mono);font-size:.88em;direction:ltr;unicode-bidi:isolate}
+.ltr{direction:ltr;unicode-bidi:isolate}
+
+/* Header band */
+.band{background:var(--band);color:var(--band-fg);position:relative}
+.band .wrap{padding-block:44px 40px}
+.eyebrow{font:500 13px/1.6 var(--f-body);color:var(--band-muted);margin:0}
+.band h1{color:var(--band-fg);font-size:clamp(26px,4.4vw,40px);line-height:1.35;font-weight:800;margin:12px 0 14px;max-width:26ch}
+.lede{max-width:64ch;color:var(--band-muted);font-size:17px;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 0;padding:0;list-style:none}
+.meta li{font:500 12.5px/1 var(--f-body);color:var(--band-muted);border:1px solid var(--band-line);border-radius:999px;padding:8px 12px}
+.scanline{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--laser);box-shadow:0 0 10px 1px var(--laser)}
+
+/* Table of contents */
+.toc{display:flex;flex-wrap:wrap;gap:8px;padding-block:22px 6px;margin:0;list-style:none;padding-inline:0}
+.toc a{display:inline-block;text-decoration:none;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 13px;font-size:14px}
+.toc a:hover{border-color:var(--accent);color:var(--accent)}
+
+/* Sections */
+main section{padding-block:34px 10px}
+main section + section{border-top:1px solid var(--line)}
+.kicker{font:600 13px/1.5 var(--f-body);color:var(--accent);margin:0}
+h2{font-size:clamp(21px,3vw,27px);line-height:1.45;margin:6px 0 14px;font-weight:800}
+h3{font-size:18px;line-height:1.5;margin:26px 0 8px;font-weight:700}
+p,li{max-width:72ch}
+p{margin:0 0 12px}
+.muted{color:var(--muted)}
+
+/* Short answers */
+.answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;margin-top:8px}
+.answer{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 18px 8px;min-width:0}
+.answer h3{margin:0 0 8px;font-size:17px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.answer p{font-size:15px}
+
+/* Key ideas */
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:0 28px;margin:6px 0 0}
+.ideas div{border-top:1px solid var(--line);padding-block:14px;min-width:0}
+.ideas dt{font:700 16px/1.5 var(--f-display);margin-bottom:4px}
+.ideas dd{margin:0;color:var(--muted);font-size:15px}
+
+/* Figures */
+figure{margin:24px 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px}
+.fig-scroll{overflow-x:auto}
+.fig-scroll svg{display:block;width:100%;min-width:680px;height:auto}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px;max-width:78ch}
+.dg{color:var(--fg)}
+.dg .node{fill:var(--surface-2);stroke:var(--line);stroke-width:1.5}
+.dg .node-f{fill:var(--guard-soft);stroke:var(--guard);stroke-width:1.8}
+.dg .node-t{fill:var(--gap-soft);stroke:var(--gap);stroke-width:1.8}
+.dg .t-name{font:700 15px var(--f-display);fill:var(--fg)}
+.dg .t-sub{font:400 12.5px var(--f-body);fill:var(--muted)}
+.dg .t-code{font:600 13px var(--f-mono);fill:var(--fg)}
+.dg .edge{fill:none;stroke:var(--muted);stroke-width:1.5}
+.dg .edge-gate{stroke:var(--guard);stroke-width:2.2}
+.dg .edge-no{stroke-dasharray:5 4}
+.dg .t-edge{font:500 12.5px var(--f-body);fill:var(--muted)}
+.dg .t-gate{font:700 12.5px var(--f-body);fill:var(--guard)}
+.dg .t-bad{font:700 12.5px var(--f-body);fill:var(--gap)}
+.dg .ah{fill:var(--muted)}
+.dg .ah-gate{fill:var(--guard)}
+.dg .cross{stroke:var(--gap);stroke-width:2.2;stroke-linecap:round}
+
+/* Chips */
+.chip{display:inline-block;font:600 12px/1 var(--f-mono);direction:ltr;unicode-bidi:isolate;padding:6px 8px;border-radius:6px;background:var(--surface-2);color:var(--fg);white-space:nowrap}
+.chip-f{background:var(--guard-soft);color:var(--guard)}
+.chip-t{background:var(--gap-soft);color:var(--gap)}
+.chip-s{background:var(--accent-soft);color:var(--accent);font-family:var(--f-body)}
+
+/* Three lanes per state */
+.situation{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 18px 4px;margin:4px 0 16px}
+.situation p{font-size:15.5px}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:8px 0 10px}
+.lane{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px 10px;min-width:0;display:flex;flex-direction:column}
+.lane h3{margin:0 0 10px;font-size:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lane ol{margin:0;padding-inline-start:22px;font-size:15px;line-height:1.85;flex:1}
+.lane li{margin-bottom:8px;max-width:none}
+.lane li::marker{color:var(--muted);font-weight:600}
+.res{border-top:1px dashed var(--line);padding-top:10px;margin-top:4px;font-size:14.5px}
+.res b{font-weight:700}
+.res-ok b{color:var(--guard)}
+.res-bad b{color:var(--gap)}
+.lane-f{border-top:3px solid var(--guard)}
+.lane-t{border-top:3px solid var(--gap)}
+.lane-s{border-top:3px solid var(--accent)}
+.assume{font:600 11.5px/1 var(--f-body);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:2px 5px;margin-inline-start:4px;white-space:nowrap}
+
+.callout{background:var(--accent-soft);border-radius:12px;padding:16px 18px 6px;margin:18px 0}
+.callout h3{margin-top:0;font-size:16.5px}
+.callout-gap{background:var(--gap-soft)}
+
+/* Checks */
+.checks{list-style:none;padding:0;margin:8px 0 0}
+.checks li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:14px;padding-block:12px;border-top:1px solid var(--line);max-width:none}
+.checks li > div{max-width:72ch}
+.tag{font:700 12px/1 var(--f-body);text-align:center;padding:6px 0;border-radius:6px;align-self:start;margin-top:4px}
+.tag-guard{background:var(--guard-soft);color:var(--guard)}
+.tag-gap{background:var(--gap-soft);color:var(--gap)}
+.checks b{font-weight:700}
+
+/* Tables */
+.table-wrap{overflow-x:auto;margin:14px 0 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:820px;font-size:14.5px}
+th,td{text-align:start;vertical-align:top;padding:10px 14px}
+thead th{font:700 13px/1.5 var(--f-body);color:var(--muted);background:var(--surface-2)}
+tbody th{font-weight:700}
+tbody tr + tr th, tbody tr + tr td{border-top:1px solid var(--line)}
+td.ok{color:var(--guard)}
+td.bad{color:var(--gap)}
+
+/* Algorithms */
+pre.algo{direction:ltr;text-align:left;unicode-bidi:isolate;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow-x:auto;font:13px/1.8 var(--f-mono);margin:12px 0 18px;color:var(--fg);tab-size:4}
+pre.algo .c{color:var(--muted);font-family:var(--f-body);font-size:13.5px}
+pre.algo .k{color:var(--accent);font-weight:500}
+pre.algo .f{background:var(--guard-soft);color:var(--guard);border-radius:3px;padding:0 2px}
+pre.algo .t{background:var(--gap-soft);color:var(--gap);border-radius:3px;padding:0 2px}
+.legend{display:flex;flex-wrap:wrap;gap:10px 18px;font-size:14px;color:var(--muted);margin:6px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+
+footer{border-top:1px solid var(--line);margin-top:30px}
+footer .wrap{padding-block:22px 40px;font-size:13.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <p class="eyebrow"><span class="ltr">zebra_handheld_scanner</span> · <span class="ltr">iOS</span> · <span class="ltr">reconnect(requireToken)</span></p>
+    <h1><bdi>Reconnect</bdi> در <bdi>iOS</bdi> با <span class="ltr">requireToken: false</span> و <span class="ltr">true</span></h1>
+    <p class="lede">این گزارش نشان می‌دهد گزینهٔ <span class="ltr">requireToken</span> در <bdi>iOS</bdi>، با هر دو مقدار، در پنج وضعیت اتصال چگونه کار می‌کرد: اسکنر چه می‌کند، گوشی چه می‌کند، و الگوریتم هر کدام چیست. این گزینه در نسخهٔ <span class="ltr">1.0.2</span> حذف شد. <bdi>Reconnect</bdi> اکنون همیشه مانند <span class="ltr">false</span> رفتار می‌کند.</p>
+    <ul class="meta">
+      <li>رفتار پلاگین تا <span class="ltr">1.0.1</span></li>
+      <li>حذف در <span class="ltr">1.0.2</span></li>
+      <li>فقط <span class="ltr">iOS</span></li>
+      <li>۲۳ نوامبر ۲۰۲۶</li>
+    </ul>
+  </div>
+  <div class="scanline" aria-hidden="true"></div>
+</header>
+
+<nav class="wrap" aria-label="بخش‌ها">
+  <ul class="toc">
+    <li><a href="#short">پاسخ کوتاه</a></li>
+    <li><a href="#ideas">مفاهیم کلیدی</a></li>
+    <li><a href="#overview">نمای کلی</a></li>
+    <li><a href="#s1">۱. هرگز متصل نشده</a></li>
+    <li><a href="#s2">۲. قبلاً متصل شده</a></li>
+    <li><a href="#s3">۳. در حال اتصال</a></li>
+    <li><a href="#s4">۴. قطع و <bdi>reconnect</bdi></a></li>
+    <li><a href="#s5">۵. متصل</a></li>
+    <li><a href="#scenario">یک سناریوی کامل</a></li>
+    <li><a href="#algo-scanner">الگوریتم اسکنر</a></li>
+    <li><a href="#algo-phone">الگوریتم گوشی</a></li>
+    <li><a href="#outcome">نتیجه</a></li>
+    <li><a href="#open">موارد باز</a></li>
+  </ul>
+</nav>
+
+<main class="wrap">
+
+  <section id="short">
+    <p class="kicker">خلاصه</p>
+    <h2>پاسخ کوتاه</h2>
+    <div class="answers">
+      <div class="answer">
+        <h3><span class="chip chip-f">requireToken: false</span> <bdi>default mode</bdi></h3>
+        <p>گوشی برای اسکنر ذخیره‌شده یک <b><bdi>pending connection</bdi></b> ثبت می‌کند. <bdi>iOS</bdi> هر وقت <bdi>advertisement</bdi> اسکنر را بشنود وصل می‌شود، در <bdi>background</bdi> هم و بدون <bdi>timeout</bdi>. همزمان، وقتی برنامه در <bdi>foreground</bdi> است، <bdi>scan</bdi> می‌کند تا اسکنر را با <bdi>MAC address</bdi> آن پیدا کند.</p>
+        <p><bdi>Token</bdi> بررسی نمی‌شود. کافی است اسکنر همان اسکنر ذخیره‌شده باشد.</p>
+      </div>
+      <div class="answer">
+        <h3><span class="chip chip-t">requireToken: true</span> <bdi>strict mode</bdi></h3>
+        <p>هیچ <bdi>pending connection</bdi> ثبت نمی‌شود و اگر از قبل ثبت شده باشد لغو می‌شود. فقط <bdi>scan</bdi> در <bdi>foreground</bdi> کار می‌کند. گوشی فقط وقتی وصل می‌شود که <bdi>advertisement</bdi> اسکنرِ <bdi>target</bdi>، <b><bdi>token</bdi> این گوشی را هم داشته باشد</b>. اتصال ۱۰ ثانیه <bdi>timeout</bdi> دارد.</p>
+        <p>هدف این بود که گوشی، اسکنری را که گوشی دیگری <bdi>pair</bdi> کرده پس نگیرد.</p>
+      </div>
+      <div class="answer">
+        <h3>چرا حذف شد</h3>
+        <p>اسکنر <bdi>token</bdi> را فقط در <bdi>pairing mode</bdi> و از یک <b><bdi>temporary address</bdi></b> <bdi>advertise</bdi> می‌کند. بقیهٔ اوقات از <b><bdi>MAC address</bdi></b> خودش و بدون <bdi>token advertise</bdi> می‌کند. <bdi>Strict mode</bdi> هر دو را با هم می‌خواست: همان <bdi>UUID</bdi> مربوط به <bdi>target</bdi>، و <bdi>token</bdi>. این دو هیچ‌وقت با هم نمی‌آیند.</p>
+        <p>نتیجه: با این اسکنر، <bdi>strict mode</bdi> در عمل هرگز <bdi>reconnect</bdi> نمی‌کرد و <bdi>reconnect</bdi> در <bdi>background</bdi> را هم از دست می‌داد.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="ideas">
+    <p class="kicker">واژه‌ها</p>
+    <h2>مفاهیم کلیدی</h2>
+    <dl class="ideas">
+      <div>
+        <dt><bdi>Token</bdi></dt>
+        <dd>۴ بایت تصادفی که پلاگین <bdi>iOS</bdi> یک بار می‌سازد و تا <span class="mono">forgetScanner</span> نگه می‌دارد. داخل <bdi>QR code</bdi> برای <bdi>pairing</bdi> است: <span class="mono">%%SpecCodeBA4403&lt;token&gt;</span>. اسکنر آن را در <bdi>service data</bdi> با <bdi>UUID</bdi> <span class="mono">FD05</span> یا در <bdi>manufacturer data</bdi> (<bdi>company</bdi> <span class="mono">0x0133</span>) <bdi>advertise</bdi> می‌کند.</dd>
+      </div>
+      <div>
+        <dt>دو <bdi>address</bdi>، دو <bdi>UUID</bdi></dt>
+        <dd>در <bdi>pairing mode</bdi>، اسکنر از <bdi>temporary address advertise</bdi> می‌کند و <bdi>iOS</bdi> به آن <b><bdi>UUID A</bdi></b> می‌دهد. در <bdi>normal mode</bdi>، از <bdi>MAC address</bdi> خودش <bdi>advertise</bdi> می‌کند و <bdi>iOS</bdi> به آن <b><bdi>UUID B</bdi></b> می‌دهد. <bdi>iOS</bdi> خود <bdi>address</bdi> را به برنامه نشان نمی‌دهد، فقط <bdi>UUID</bdi> را. <bdi>UUID</bdi> در هر گوشی متفاوت است.</dd>
+      </div>
+      <div>
+        <dt>رکوردهای ذخیره‌شده</dt>
+        <dd><bdi>UUID</bdi> آخرین اتصال، و <bdi>MAC address</bdi> اسکنر. گوشی <bdi>MAC address</bdi> را بلافاصله پس از هر اتصال با فرمان <span class="mono">BA 05 BA 08 03</span> از خود اسکنر <bdi>query</bdi> می‌کند.</dd>
+      </div>
+      <div>
+        <dt><bdi>Reconnect target</bdi></dt>
+        <dd><bdi>Peripheral</bdi> ای که گوشی برای اتصال به آن تلاش می‌کند. اگر <bdi>iOS</bdi> دیگر <bdi>UUID</bdi> ذخیره‌شده را نشناسد (پس از <bdi>reboot</bdi> یا <bdi>Bluetooth reset</bdi>)، <bdi>target</bdi> به‌صورت <b><bdi>unresolved</bdi></b> می‌ماند تا <bdi>scan</bdi> آن را پیدا کند.</dd>
+      </div>
+      <div>
+        <dt><bdi>Pending connection</bdi></dt>
+        <dd>فراخوانی <span class="mono">connect</span> بدون <bdi>timeout</bdi>. خود <bdi>iOS</bdi> آن را نگه می‌دارد و هر وقت آن <bdi>address</bdi> را بشنود کاملش می‌کند، حتی وقتی برنامه در <bdi>background</bdi> است. فقط <bdi>default mode</bdi> از آن استفاده می‌کرد.</dd>
+      </div>
+      <div>
+        <dt><bdi>Scan</bdi></dt>
+        <dd>گوش دادن به <bdi>advertisement</bdi> ها. فقط وقتی برنامه در <bdi>foreground</bdi> است اجرا می‌شود و هر ۳۰ ثانیه <bdi>restart</bdi> می‌شود. در <bdi>background</bdi> متوقف است.</dd>
+      </div>
+      <div>
+        <dt><bdi>Mode</bdi> به خاطر سپرده می‌شد</dt>
+        <dd>مقدار <span class="ltr">requireToken</span> آخرین فراخوانی <span class="mono">reconnect</span> نگه داشته می‌شد. <bdi>Reconnect</bdi> های خودکار بعدی، مثلاً پس از خروج اسکنر از برد، از همان استفاده می‌کردند. اگر برنامه هرگز <span class="ltr">true</span> نفرستاده بود، همه‌چیز <bdi>default mode</bdi> بود.</dd>
+      </div>
+      <div>
+        <dt><bdi>State</bdi> های برنامه</dt>
+        <dd><span class="ltr">idle</span>، <span class="ltr">pairing</span>، <span class="ltr">reconnecting</span>، <span class="ltr">connected</span>. «در حال اتصال» <bdi>state</bdi> جداگانه‌ای ندارد. در اتصال اول زیر <span class="ltr">pairing</span> و در <bdi>reconnect</bdi> زیر <span class="ltr">reconnecting</span> است.</dd>
+      </div>
+    </dl>
+
+    <figure>
+      <div class="fig-scroll">
+        <svg class="dg" viewBox="0 0 860 320" role="img" aria-label="دو هویت advertise اسکنر و آنچه هر mode می‌پذیرد. Default mode اسکنر را روی MAC address پیدا می‌کند و وصل می‌شود. Strict mode، token می‌خواهد که MAC address هرگز ندارد، و temporary address فقط به شرطی تأییدنشده جور می‌شود.">
+          <defs>
+            <marker id="ah1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="ag1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path class="ah-gate" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+
+          <!-- Phone rules (right) -->
+          <rect class="node node-t" x="590" y="30" width="250" height="100" rx="10"/>
+          <text class="t-code" x="715" y="60" text-anchor="middle">requireToken: true</text>
+          <text class="t-sub" x="715" y="85" text-anchor="middle">می‌پذیرد: UUID مربوط به target</text>
+          <text class="t-sub" x="715" y="108" text-anchor="middle">و token، هر دو با هم</text>
+
+          <rect class="node node-f" x="590" y="190" width="250" height="100" rx="10"/>
+          <text class="t-code" x="715" y="220" text-anchor="middle">requireToken: false</text>
+          <text class="t-sub" x="715" y="245" text-anchor="middle">می‌پذیرد: UUID ذخیره‌شده</text>
+          <text class="t-sub" x="715" y="268" text-anchor="middle">یا MAC address داخل advertisement</text>
+
+          <!-- Scanner identities (left) -->
+          <rect class="node" x="20" y="30" width="250" height="100" rx="10"/>
+          <text class="t-name" x="145" y="60" text-anchor="middle">اسکنر · pairing mode</text>
+          <text class="t-sub" x="145" y="85" text-anchor="middle" style="direction:ltr;unicode-bidi:embed">temporary address → UUID A</text>
+          <text class="t-sub" x="145" y="108" text-anchor="middle" style="direction:ltr;unicode-bidi:embed">token ✓ · MAC address ✗</text>
+
+          <rect class="node" x="20" y="190" width="250" height="100" rx="10"/>
+          <text class="t-name" x="145" y="220" text-anchor="middle">اسکنر · normal mode</text>
+          <text class="t-sub" x="145" y="245" text-anchor="middle" style="direction:ltr;unicode-bidi:embed">MAC address → UUID B</text>
+          <text class="t-sub" x="145" y="268" text-anchor="middle" style="direction:ltr;unicode-bidi:embed">token ✗ · MAC address ✓</text>
+
+          <!-- true -> A: conditional -->
+          <path class="edge edge-no" d="M590 70 H274" marker-end="url(#ah1)"/>
+          <text class="t-edge" x="432" y="60" text-anchor="middle">فقط اگر target هنوز A باشد</text>
+          <text class="t-edge" x="432" y="92" text-anchor="middle">و اسکنر همان temporary address را دوباره به کار ببرد</text>
+
+          <!-- true -> B: blocked -->
+          <path class="edge edge-no" d="M715 130 V160 H145 V176"/>
+          <line class="cross" x1="139" y1="174" x2="151" y2="186"/>
+          <line class="cross" x1="151" y1="174" x2="139" y2="186"/>
+          <text class="t-bad" x="432" y="152" text-anchor="middle">token را advertise نمی‌کند ✗</text>
+
+          <!-- false -> B: accepted -->
+          <path class="edge edge-gate" d="M590 240 H274" marker-end="url(#ag1)"/>
+          <text class="t-gate" x="432" y="230" text-anchor="middle">MAC address در advertisement ✓</text>
+          <text class="t-edge" x="432" y="262" text-anchor="middle">pending connection و scan</text>
+        </svg>
+      </div>
+      <figcaption>اسکنر دو هویت دارد و هر کدام فقط یکی از دو نشانه را دارد. <bdi>Default mode</bdi> با <bdi>MAC address</bdi> کار می‌کند که اسکنر در <bdi>normal mode</bdi> همیشه <bdi>advertise</bdi> می‌کند. <bdi>Strict mode</bdi>، <bdi>token</bdi> را روی همان <bdi>target</bdi> می‌خواست، ولی اسکنر در <bdi>normal mode</bdi> هرگز <bdi>token</bdi> ندارد.</figcaption>
+    </figure>
+  </section>
+
+  <section id="overview">
+    <p class="kicker">مرجع</p>
+    <h2>نمای کلی پنج وضعیت</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">وضعیت</th><th scope="col">اسکنر</th><th scope="col">گوشی · <span class="ltr">false</span></th><th scope="col">گوشی · <span class="ltr">true</span></th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">۱. نامتصل، هرگز متصل نشده</th><td>از <bdi>MAC address</bdi> خودش <bdi>advertise</bdi> می‌کند، یا به گوشی دیگری وصل است. <bdi>Token</bdi> این گوشی را ندارد.</td><td><span class="mono">reconnect</span> بلافاصله <span class="ltr">false</span>. چیزی شروع نمی‌شود. تنها راه، <bdi>pairing</bdi> است.</td><td>یکسان با <span class="ltr">false</span>.</td></tr>
+          <tr><th scope="row">۲. نامتصل، قبلاً متصل شده</th><td><bdi>Normal mode</bdi>: <bdi>MAC address</bdi>، بدون <bdi>token</bdi>.</td><td class="ok"><bdi>Pending connection</bdi> و <bdi>scan</bdi> برای <bdi>MAC address</bdi>. وصل می‌شود، و اگر <bdi>UUID</bdi> ذخیره‌شده <bdi>B</bdi> باشد در <bdi>background</bdi> هم.</td><td class="bad">بدون <bdi>pending connection</bdi>، فقط <bdi>scan</bdi> در <bdi>foreground</bdi>، منتظر <bdi>token</bdi>. عملاً وصل نمی‌شود.</td></tr>
+          <tr><th scope="row">۳. در حال اتصال</th><td>اتصال گوشی را می‌پذیرد.</td><td><bdi>iOS</bdi> اتصال را از روی <bdi>pending connection</bdi> کامل می‌کند، بدون <bdi>timeout</bdi>. شکست: ۲ ثانیه بعد دوباره.</td><td><bdi>Scan</bdi> متوقف، اتصال با <bdi>timeout</bdi> ۱۰ ثانیه. شکست یا <bdi>timeout</bdi>: برگشت به <bdi>scan</bdi> و انتظار برای <bdi>token</bdi>.</td></tr>
+          <tr><th scope="row">۴. قطع شده، در حال <bdi>reconnect</bdi></th><td>به <bdi>normal mode</bdi> برمی‌گردد و از <bdi>MAC address</bdi> خودش <bdi>advertise</bdi> می‌کند.</td><td class="ok">خودکار و فوری. بار اول پس از <bdi>pairing</bdi> به <bdi>scan</bdi> در <bdi>foreground</bdi> نیاز دارد، بعد از آن در <bdi>background</bdi> هم.</td><td class="bad">خودکار شروع می‌شود، ولی تا ابد منتظر <bdi>token</bdi> می‌ماند.</td></tr>
+          <tr><th scope="row">۵. متصل</th><td>بارکد می‌فرستد و به <bdi>query</bdi> ها، از جمله <bdi>MAC address</bdi>، پاسخ می‌دهد.</td><td><bdi>Owner</bdi>، <bdi>scan</bdi> خاموش، <bdi>ownership lock</bdi>.</td><td>یکسان. فقط <bdi>strict mode</bdi> برای قطع بعدی به خاطر سپرده می‌شود.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- State 1 -->
+  <section id="s1">
+    <p class="kicker">وضعیت ۱</p>
+    <h2>نامتصل، هرگز متصل نشده</h2>
+    <div class="situation">
+      <p>گوشی هیچ اسکنر ذخیره‌شده‌ای ندارد: نه <bdi>UUID</bdi>، نه <bdi>MAC address</bdi>. این وضعیت پس از نصب برنامه است، یا پس از <span class="mono">forgetScanner</span> که هر دو رکورد را پاک می‌کند و <bdi>token</bdi> تازه‌ای می‌سازد. <bdi>State</bdi> برنامه <span class="ltr">idle</span> است.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">اسکنر</span></h3>
+        <ol>
+          <li>اگر به گوشی دیگری وصل نیست، در <bdi>normal mode</bdi> از <bdi>MAC address</bdi> خودش <bdi>advertise</bdi> می‌کند: نام و <bdi>MAC address</bdi>، بدون <bdi>token</bdi> این گوشی.</li>
+          <li>اگر به گوشی دیگری وصل است، <bdi>advertise</bdi> نمی‌کند.<span class="assume">فرض</span></li>
+          <li>فقط وقتی اپراتور <bdi>QR code</bdi> همین گوشی را با آن بخواند، به <bdi>BLE pairing mode</bdi> می‌رود و <bdi>token</bdi> این گوشی را از <bdi>temporary address advertise</bdi> می‌کند.</li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">false</span><span class="chip chip-t">true</span> گوشی، هر دو <bdi>mode</bdi></h3>
+        <ol>
+          <li><span class="mono">reconnect</span> بلافاصله <span class="ltr">false</span> برمی‌گرداند (<bdi>log</bdi>: <span class="mono">no saved scanner</span>). چیزی شروع نمی‌شود.</li>
+          <li>گوشی <bdi>scan</bdi> نمی‌کند و هر <bdi>advertisement</bdi> را نادیده می‌گیرد.</li>
+          <li>تنها راه، <bdi>pairing</bdi> است: <span class="mono">startPairing</span> محتوای <bdi>QR code</bdi> را برمی‌گرداند و <bdi>scan</bdi> را شروع می‌کند، با <bdi>timeout</bdi> پیش‌فرض ۶۰ ثانیه و فقط در <bdi>foreground</bdi>.</li>
+          <li><bdi>Advertisement</bdi> هایی را که <bdi>token</bdi> این گوشی را دارند ۱٫۵ ثانیه جمع می‌کند. اسکنر ذخیره‌شده برنده است، وگرنه قوی‌ترین <bdi>RSSI</bdi>. سپس با <bdi>timeout</bdi> ۱۰ ثانیه وصل می‌شود (<a href="#s3">وضعیت ۳</a>).</li>
+        </ol>
+        <p class="res">در این وضعیت <span class="ltr">requireToken</span> هیچ اثری نداشت. چیزی ذخیره نشده بود که <bdi>reconnect</bdi> به آن انجام شود، و <bdi>pairing</bdi> همیشه <bdi>token</bdi> را بررسی می‌کند.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- State 2 -->
+  <section id="s2">
+    <p class="kicker">وضعیت ۲</p>
+    <h2>نامتصل، قبلاً متصل شده</h2>
+    <div class="situation">
+      <p>گوشی یک اسکنر ذخیره‌شده دارد: <bdi>UUID</bdi> آخرین اتصال، و <bdi>MAC address</bdi> اسکنر (اگر اسکنر به <bdi>query</bdi> پاسخ داده باشد). مثلاً برنامه تازه باز شده، یا برنامه قبلاً <span class="mono">disconnect</span> را صدا زده است. پلاگین هنگام اجرای برنامه خودبه‌خود وصل نمی‌شود. برنامه باید <span class="mono">reconnect</span> را صدا بزند.</p>
+      <p class="muted"><bdi>UUID</bdi> ذخیره‌شده کدام است؟ پس از <bdi>pairing</bdi>، <bdi>A</bdi> (<bdi>temporary address</bdi>). پس از اولین <bdi>reconnect</bdi> موفق از <bdi>MAC address</bdi> اسکنر، <bdi>B</bdi>.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">اسکنر</span></h3>
+        <ol>
+          <li>در <bdi>normal mode</bdi> از <bdi>MAC address</bdi> خودش <bdi>advertise</bdi> می‌کند. <bdi>iOS</bdi> آن را با <bdi>UUID B</bdi> می‌بیند. <bdi>MAC address</bdi> در <bdi>manufacturer data</bdi> است. <bdi>Token</bdi> در <bdi>advertisement</bdi> نیست.</li>
+          <li>از <bdi>temporary address</bdi> فقط وقتی دوباره <bdi>advertise</bdi> می‌کند که <bdi>QR code</bdi> را دوباره بخواند.</li>
+          <li>اگر خواب است یا خارج از برد، <bdi>advertisement</bdi> ای نیست و هیچ‌کدام از دو <bdi>mode</bdi> کاری نمی‌توانند بکنند.</li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">requireToken: false</span></h3>
+        <ol>
+          <li>بررسی‌ها: اسکنر ذخیره‌شده هست، الان متصل نیست، <bdi>Bluetooth</bdi> روشن است. وگرنه پاسخ فوری است.</li>
+          <li><bdi>UUID</bdi> ذخیره‌شده را از <bdi>iOS</bdi> می‌خواهد. اگر <bdi>iOS</bdi> آن را بشناسد <bdi>target</bdi> می‌شود. اگر نه، <bdi>unresolved</bdi> می‌ماند تا <bdi>scan</bdi> پیدایش کند.</li>
+          <li>برای <bdi>target</bdi> یک <bdi>pending connection</bdi> ثبت می‌کند.</li>
+          <li>همزمان در <bdi>foreground scan</bdi> می‌کند. <bdi>Advertisement</bdi> ای که <bdi>MAC address</bdi> ذخیره‌شده را داشته باشد و از <bdi>UUID</bdi> دیگری بیاید، <bdi>target</bdi> تازه می‌شود و <bdi>pending connection</bdi> به آن منتقل می‌شود.</li>
+          <li>اگر <bdi>unresolved UUID</bdi> در <bdi>scan</bdi> دیده شود، <bdi>target</bdi> می‌شود و <bdi>pending connection</bdi> می‌گیرد.</li>
+          <li><bdi>State</bdi> برابر <span class="ltr">reconnecting</span> است. اگر در <bdi>timeout</bdi> (پیش‌فرض ۵ ثانیه) وصل شود پاسخ <span class="ltr">true</span> است، وگرنه <span class="ltr">false</span> و تلاش ادامه دارد.</li>
+        </ol>
+        <p class="res res-ok"><b>وصل می‌شود.</b> اگر <bdi>UUID</bdi> ذخیره‌شده <bdi>B</bdi> باشد، حتی در <bdi>background</bdi>. اگر <bdi>A</bdi> باشد، بار اول <bdi>scan</bdi> در <bdi>foreground</bdi> لازم است تا <bdi>MAC address</bdi> پیدا شود.</p>
+      </div>
+      <div class="lane lane-t">
+        <h3><span class="chip chip-t">requireToken: true</span></h3>
+        <ol>
+          <li>همان بررسی‌ها و همان انتخاب <bdi>target</bdi>.</li>
+          <li>اگر <bdi>mode</bdi> تازه <bdi>strict</bdi> شده، <bdi>pending connection</bdi> موجود لغو می‌شود. <bdi>Pending connection</bdi> تازه‌ای هم ثبت نمی‌شود.</li>
+          <li>فقط در <bdi>foreground scan</bdi> می‌کند. در <bdi>background</bdi> هیچ تلاشی در کار نیست.</li>
+          <li><bdi>Advertisement</bdi> با <bdi>MAC address</bdi> از <bdi>UUID</bdi> دیگر: <bdi>target</bdi> به <bdi>B</bdi> می‌رود، ولی گوشی وصل نمی‌شود و منتظر <bdi>token</bdi> می‌ماند.</li>
+          <li>فقط وقتی وصل می‌شود که <bdi>advertisement</bdi> مربوط به <bdi>target</bdi>، یا <bdi>unresolved UUID</bdi>، <bdi>token</bdi> این گوشی را هم داشته باشد.</li>
+          <li><bdi>State</bdi> برابر <span class="ltr">reconnecting</span> است. پاسخ برنامه پس از <bdi>timeout</bdi> برابر <span class="ltr">false</span> است و <bdi>scan</bdi> ادامه دارد.</li>
+        </ol>
+        <p class="res res-bad"><b>عملاً وصل نمی‌شود.</b> <bdi>B</bdi> هرگز <bdi>token</bdi> ندارد. <bdi>A</bdi> فقط در <bdi>pairing mode token</bdi> دارد، و آن هم فقط اگر <bdi>target</bdi> هنوز <bdi>A</bdi> باشد و اسکنر همان <bdi>temporary address</bdi> را دوباره به کار ببرد.</p>
+      </div>
+    </div>
+    <div class="callout">
+      <h3><bdi>Strict mode</bdi> برای چه بود</h3>
+      <p>اسکنر ۱ را گوشی <bdi>B pair</bdi> کرده است، ولی گوشی <bdi>A</bdi> هنوز آن را ذخیره دارد. وقتی اسکنر ۱ آزاد است (به گوشی <bdi>B</bdi> وصل نیست)، گوشی <bdi>A</bdi> در <bdi>default mode</bdi> آن را با <bdi>MAC address</bdi> پیدا می‌کند و پس می‌گیرد. <bdi>Strict mode</bdi> با خواستن <bdi>token</bdi> گوشی <bdi>A</bdi> جلوی این را می‌گرفت. با این اسکنر، همان شرط جلوی هر <bdi>reconnect</bdi> ای را هم می‌گرفت.</p>
+    </div>
+  </section>
+
+  <!-- State 3 -->
+  <section id="s3">
+    <p class="kicker">وضعیت ۳</p>
+    <h2>در حال اتصال</h2>
+    <div class="situation">
+      <p>گوشی اسکنر را پیدا کرده و اتصال در جریان است. همیشه گوشی (<bdi>central</bdi>) اتصال را شروع می‌کند و اسکنر (<bdi>peripheral</bdi>) فقط می‌پذیرد. <bdi>State</bdi> برنامه در اتصال اول <span class="ltr">pairing</span> و در <bdi>reconnect</bdi> برابر <span class="ltr">reconnecting</span> است. فراخوانی‌های <span class="mono">reconnect</span> تا اتصال یا پایان <bdi>timeout</bdi> خود منتظر می‌مانند.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">اسکنر</span></h3>
+        <ol>
+          <li>اتصال گوشی را می‌پذیرد.</li>
+          <li><bdi>GATT service</bdi> سازنده (<span class="mono">FEEA</span>) و <bdi>command characteristic</bdi> (<span class="mono">2AA2</span>) را در اختیار گوشی می‌گذارد.</li>
+          <li>پس از برقراری اتصال، <bdi>advertise</bdi> را متوقف می‌کند.<span class="assume">فرض</span></li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">requireToken: false</span></h3>
+        <ol>
+          <li>اتصال را خود <bdi>iOS</bdi> از روی <bdi>pending connection</bdi> انجام می‌دهد، به محض شنیدن <bdi>advertisement</bdi> از <bdi>address</bdi> مربوط به <bdi>target</bdi>.</li>
+          <li>پلاگین برای خود اتصال <bdi>timeout</bdi> ندارد. <bdi>Scan</bdi> در <bdi>foreground</bdi> در این مدت ادامه دارد.</li>
+          <li>اگر <bdi>iOS</bdi> شکست را گزارش کند، یا اتصال پیش از کامل شدن قطع شود، ۲ ثانیه بعد <bdi>pending connection</bdi> دوباره ثبت می‌شود.</li>
+          <li>هر اتصالی که نه <bdi>target</bdi> باشد، نه <bdi>pairing candidate</bdi> و نه <bdi>owner</bdi>، بلافاصله بسته می‌شود.</li>
+        </ol>
+        <p class="res res-ok"><b>تلاش هرگز متوقف نمی‌شود</b> تا وقتی برنامه <span class="mono">disconnect</span> یا <span class="mono">forgetScanner</span> را صدا بزند.</p>
+      </div>
+      <div class="lane lane-t">
+        <h3><span class="chip chip-t">requireToken: true</span></h3>
+        <ol>
+          <li>اتصال فقط وقتی شروع می‌شود که <bdi>scan</bdi>، <bdi>advertisement</bdi> مربوط به <bdi>target</bdi> را همراه با <bdi>token</bdi> این گوشی ببیند.</li>
+          <li><bdi>Scan</bdi> متوقف می‌شود و گوشی مستقیم به <bdi>target</bdi> وصل می‌شود.</li>
+          <li><bdi>Timeout</bdi> ۱۰ ثانیه: اگر اتصال کامل نشود، لغو می‌شود و <bdi>scan</bdi> دوباره شروع می‌شود.</li>
+          <li>شکست یا قطع پیش از کامل شدن: ۲ ثانیه بعد، فقط <bdi>scan</bdi> از سر گرفته می‌شود (نه اتصال مستقیم) و انتظار برای <bdi>token</bdi> ادامه دارد.</li>
+        </ol>
+        <p class="res res-bad"><b>به این مرحله به‌ندرت می‌رسید</b>، چون شرط شروعش (<bdi>target</bdi> همراه با <bdi>token</bdi>) تقریباً هیچ‌وقت برقرار نمی‌شد.</p>
+      </div>
+    </div>
+    <div class="callout">
+      <h3>اتصال اول، در هر دو <bdi>mode</bdi> یکسان</h3>
+      <p>در <bdi>pairing</bdi>، گوشی به <bdi>candidate</bdi> انتخاب‌شده (از <bdi>temporary address</bdi>، <bdi>UUID A</bdi>) وصل می‌شود و ۱۰ ثانیه <bdi>timeout</bdi> دارد. اگر اتصال کامل نشود، <bdi>pairing scan</bdi> دوباره شروع می‌شود. <span class="ltr">requireToken</span> روی این مسیر اثری نداشت.</p>
+    </div>
+  </section>
+
+  <!-- State 4 -->
+  <section id="s4">
+    <p class="kicker">وضعیت ۴</p>
+    <h2>متصل بود، قطع شد، تلاش برای <bdi>reconnect</bdi></h2>
+    <div class="situation">
+      <p><b>قطع ناخواسته</b> (فاصله، خواب اسکنر، قفسهٔ فلزی، خاموش شدن اسکنر): پلاگین بلافاصله و خودکار <bdi>reconnect</bdi> را شروع می‌کند. این بخش دربارهٔ همین است.</p>
+      <p class="muted"><b>قطع عمدی</b> (<span class="mono">disconnect</span>): <bdi>reconnect</bdi> خودکار نیست و تا برنامه <span class="mono">reconnect</span> را صدا بزند، مانند <a href="#s2">وضعیت ۲</a> است. <b><span class="mono">forgetScanner</span></b>: مانند <a href="#s1">وضعیت ۱</a>. <b>خاموش شدن <bdi>Bluetooth</bdi></b>: اسکنر متصل <bdi>target</bdi> می‌شود و تلاش وقتی <bdi>Bluetooth</bdi> برگردد ادامه پیدا می‌کند.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">اسکنر</span></h3>
+        <ol>
+          <li>اتصال را از دست می‌دهد.</li>
+          <li>وقتی بیدار و در برد است، در <bdi>normal mode</bdi> از <bdi>MAC address</bdi> خودش (<bdi>UUID B</bdi>) <bdi>advertise</bdi> می‌کند، بدون <bdi>token</bdi>، حتی اگر اتصال قبلی از <bdi>temporary address</bdi> (<bdi>UUID A</bdi>) بوده باشد.</li>
+          <li>پلاگین <bdi>iOS</bdi> پس از <bdi>pairing</bdi> فرمانی برای خروج از <bdi>pairing mode</bdi> نمی‌فرستد (<bdi>SDK</bdi> اندروید <span class="mono">%%SpecCodeBA4400</span> را می‌فرستد). برگشت اسکنر به <bdi>MAC address</bdi> خودش در <bdi>Bluetooth log</bdi> ها دیده شده است.</li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">requireToken: false</span></h3>
+        <ol>
+          <li>همان <bdi>peripheral</bdi> ای که <bdi>owner</bdi> بود، با همان <bdi>UUID</bdi>، <bdi>target</bdi> می‌شود. برنامه رویداد «نامتصل» و <bdi>state</bdi> <span class="ltr">reconnecting</span> را می‌گیرد.</li>
+          <li>بلافاصله یک <bdi>pending connection</bdi> به آن ثبت می‌شود.</li>
+          <li>اگر اتصال قبلی از <bdi>B</bdi> بود: <bdi>iOS</bdi> هر وقت اسکنر برگردد وصل می‌شود، در <bdi>background</bdi> هم.</li>
+          <li>اگر این اولین قطع پس از <bdi>pairing</bdi> است (اتصال از <bdi>A</bdi> بود): <bdi>pending connection</bdi> به <bdi>A</bdi> کامل نمی‌شود، چون اسکنر حالا از <bdi>B advertise</bdi> می‌کند. <bdi>Scan</bdi> در <bdi>foreground</bdi>، <bdi>MAC address</bdi> را در <bdi>advertisement</bdi> مربوط به <bdi>B</bdi> پیدا می‌کند و <bdi>target</bdi> را به <bdi>B</bdi> می‌برد. پس از اتصال، <bdi>B</bdi> ذخیره می‌شود.</li>
+          <li>شکست: ۲ ثانیه بعد دوباره.</li>
+        </ol>
+        <p class="res res-ok"><b>خودکار وصل می‌شود.</b> فقط بار اول پس از <bdi>pairing</bdi>، برنامه باید در <bdi>foreground</bdi> باشد.</p>
+      </div>
+      <div class="lane lane-t">
+        <h3><span class="chip chip-t">requireToken: true</span></h3>
+        <ol>
+          <li>همان <bdi>peripheral</bdi>، <bdi>target</bdi> می‌شود. <bdi>Strict mode</bdi> از آخرین <span class="mono">reconnect</span> به کار می‌رود.</li>
+          <li><bdi>Pending connection</bdi> ثبت نمی‌شود. فقط <bdi>scan</bdi> در <bdi>foreground</bdi>.</li>
+          <li><bdi>Advertisement</bdi> مربوط به <bdi>B</bdi> با <bdi>MAC address</bdi>: <bdi>target</bdi> به <bdi>B</bdi> می‌رود، ولی اتصالی شروع نمی‌شود.</li>
+          <li>گوشی منتظر <bdi>advertisement</bdi> ای از <bdi>target</bdi> با <bdi>token</bdi> این گوشی می‌ماند، که از اسکنر در <bdi>normal mode</bdi> هرگز نمی‌آید.</li>
+          <li>اگر اپراتور <bdi>QR code</bdi> را دوباره بخواند، <bdi>advertisement</bdi> از <bdi>temporary address</bdi> می‌آید و با <bdi>target B</bdi> جور نمی‌شود. فقط اگر برنامه <bdi>pairing</bdi> را هم شروع کرده باشد، مسیر <bdi>pairing</bdi> اسکنر را می‌گیرد.</li>
+        </ol>
+        <p class="res res-bad"><b>هرگز <bdi>reconnect</bdi> نمی‌کند.</b> <bdi>State</bdi> برای همیشه <span class="ltr">reconnecting</span> می‌ماند، مگر با <bdi>pairing</bdi> دوباره.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- State 5 -->
+  <section id="s5">
+    <p class="kicker">وضعیت ۵</p>
+    <h2>متصل</h2>
+    <div class="situation">
+      <p>یک اسکنر <bdi>owner</bdi> است. <bdi>State</bdi> برنامه <span class="ltr">connected</span> است. رفتار هر دو <bdi>mode</bdi> در این وضعیت یکسان است.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">اسکنر</span></h3>
+        <ol>
+          <li>به یک گوشی متصل است و <bdi>advertise</bdi> نمی‌کند.<span class="assume">فرض</span></li>
+          <li>هر بارکدی را که می‌خواند، از طریق <bdi>notify</bdi> روی <bdi>GATT service</bdi> سازنده می‌فرستد.</li>
+          <li>به <bdi>query</bdi> ها پاسخ می‌دهد: <bdi>MAC address</bdi> (<span class="mono">BA 05 BA 08 03</span>، به‌صورت ۱۲ کاراکتر <bdi>hex</bdi>)، نام، <bdi>firmware version</bdi> و <bdi>battery level</bdi>.</li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">false</span><span class="chip chip-t">true</span> گوشی، هر دو <bdi>mode</bdi></h3>
+        <ol>
+          <li>اسکنر <bdi>owner</bdi> می‌شود و <bdi>UUID</bdi> آن ذخیره می‌شود: <bdi>A</bdi> اگر اتصال از <bdi>temporary address</bdi> بود، <bdi>B</bdi> اگر از <bdi>MAC address</bdi>.</li>
+          <li><bdi>Service</bdi> ها را <bdi>discover</bdi> می‌کند. اولین <bdi>query</bdi>، <bdi>MAC address</bdi> اسکنر است که ذخیره می‌شود.</li>
+          <li><bdi>Scan</bdi> متوقف می‌شود و <bdi>advertisement</bdi> های دیگر نادیده گرفته می‌شوند.</li>
+          <li><bdi>Ownership lock</bdi>: هر اتصال دیگری بسته می‌شود و فقط دادهٔ <bdi>owner</bdi> به بارکد تبدیل می‌شود.</li>
+          <li>فراخوانی‌های منتظر <span class="mono">reconnect</span> پاسخ <span class="ltr">true</span> می‌گیرند و برنامه رویداد «متصل» را می‌گیرد.</li>
+        </ol>
+        <p class="res">تنها تفاوت: <bdi>strict mode</bdi> به خاطر سپرده می‌شود و رفتار قطع بعدی را تعیین می‌کند (<a href="#s4">وضعیت ۴</a>).</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="scenario">
+    <p class="kicker">کنار هم</p>
+    <h2>یک سناریوی کامل</h2>
+    <p>یک اسکنر، یک گوشی، از <bdi>pairing</bdi> تا اجرای دوبارهٔ برنامه. فرض این است که برنامه در <bdi>foreground</bdi> است، مگر جایی که گفته شده.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">رویداد</th><th scope="col">اسکنر</th><th scope="col">گوشی · <span class="ltr">false</span></th><th scope="col">گوشی · <span class="ltr">true</span></th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">۱. اپراتور <bdi>QR code</bdi> را می‌خواند</th><td><bdi>Pairing mode</bdi>، <bdi>temporary address</bdi> (<bdi>UUID A</bdi>)، با <bdi>token</bdi></td><td>از <bdi>A</bdi> وصل می‌شود. <bdi>A</bdi> و <bdi>MAC address</bdi> ذخیره می‌شوند.</td><td>یکسان</td></tr>
+          <tr><th scope="row">۲. اسکنر از برد خارج می‌شود</th><td>اتصال قطع می‌شود</td><td><bdi>Target</bdi> برابر <bdi>A</bdi>، <bdi>pending connection</bdi> و <bdi>scan</bdi></td><td><bdi>Target</bdi> برابر <bdi>A</bdi>، فقط <bdi>scan</bdi></td></tr>
+          <tr><th scope="row">۳. اسکنر برمی‌گردد</th><td><bdi>MAC address</bdi> (<bdi>UUID B</bdi>)، بدون <bdi>token</bdi></td><td class="ok"><bdi>MAC address</bdi> پیدا می‌شود، <bdi>target</bdi> برابر <bdi>B</bdi>، وصل می‌شود. <bdi>B</bdi> ذخیره می‌شود.</td><td class="bad"><bdi>Target</bdi> برابر <bdi>B</bdi>، منتظر <bdi>token</bdi></td></tr>
+          <tr><th scope="row">۴. دوباره دور و نزدیک می‌شود، برنامه در <bdi>background</bdi></th><td><bdi>B</bdi></td><td class="ok"><bdi>Pending connection</bdi> به <bdi>B</bdi>، وصل می‌شود</td><td class="bad">هیچ؛ <bdi>scan</bdi> در <bdi>background</bdi> متوقف است</td></tr>
+          <tr><th scope="row">۵. برنامه بسته و باز می‌شود، <span class="mono">reconnect</span></th><td><bdi>B</bdi></td><td class="ok"><bdi>B</bdi> ذخیره است: <bdi>pending connection</bdi>، وصل می‌شود</td><td class="bad"><bdi>A</bdi> هنوز ذخیره است: <bdi>target</bdi> برابر <bdi>A</bdi>، <bdi>MAC address</bdi> پیدا می‌شود، <bdi>target</bdi> برابر <bdi>B</bdi>، منتظر <bdi>token</bdi></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="algo-scanner">
+    <p class="kicker">الگوریتم</p>
+    <h2>اسکنر</h2>
+    <p>رفتار اسکنر از <bdi>SDK</bdi> اندرویدی سازنده و <bdi>Bluetooth log</bdi> ها به دست آمده است، نه از مستندات <bdi>firmware</bdi>. سطرهای «فرض» رفتار رایج <bdi>BLE</bdi> هستند و روی این اسکنر تأیید نشده‌اند.</p>
+<pre class="algo"><span class="k">on</span> read QR "%%SpecCodeBA4403&lt;token&gt;":
+    enter BLE pairing mode
+    advertise from TEMPORARY address            <span class="c">// iOS: UUID A</span>
+        token in service data FD05 or manufacturer data (0x0133)
+
+<span class="k">on</span> normal operation / after a connection is lost:
+    advertise from OWN address (MAC)            <span class="c">// iOS: UUID B</span>
+        name + own MAC in manufacturer data, NO token
+
+<span class="k">on</span> phone connects:
+    stop advertising                            <span class="c">// فرض</span>
+    serve GATT service FEEA, command characteristic 2AA2
+    <span class="k">on</span> command BA 05 BA 08 03:  reply own MAC as 12 ASCII hex characters
+    <span class="k">on</span> barcode read:            notify barcode bytes
+
+<span class="k">on</span> sleep / out of range:
+    no advertising, phone cannot find it        <span class="c">// فرض</span></pre>
+  </section>
+
+  <section id="algo-phone">
+    <p class="kicker">الگوریتم</p>
+    <h2>گوشی (پلاگین <bdi>iOS</bdi> تا نسخهٔ <span class="ltr">1.0.1</span>)</h2>
+    <p>شبه‌کد کد واقعی پلاگین. <span class="ltr">strictMode</span> همان مقدار به خاطر سپرده‌شدهٔ <span class="ltr">requireToken</span> است. شاخه‌هایی که فقط در یک <bdi>mode</bdi> اجرا می‌شوند رنگی شده‌اند.</p>
+    <div class="legend">
+      <span><span class="chip chip-f">false</span> فقط <bdi>default mode</bdi></span>
+      <span><span class="chip chip-t">true</span> فقط <bdi>strict mode</bdi></span>
+    </div>
+
+    <h3>درخواست برنامه</h3>
+<pre class="algo"><span class="k">func</span> reconnect(requireToken, timeout = 5 s):
+    <span class="k">if</span> savedId == nil:            <span class="k">return</span> false     <span class="c">// اسکنر ذخیره‌شده ندارد (وضعیت ۱)</span>
+    <span class="k">if</span> owner?.id == savedId:     <span class="k">return</span> true      <span class="c">// از قبل متصل است</span>
+    <span class="k">if</span> bluetooth != poweredOn:   <span class="k">return</span> false
+
+    <span class="k">if</span> target?.id != savedId:
+        cancel(target)
+        target = knownPeripheral(savedId)      <span class="c">// iOS آن را می‌شناسد، یا از قبل متصل است</span>
+        <span class="k">if</span> target == nil: unresolvedId = savedId   <span class="c">// باید با scan پیدا شود</span>
+
+    <span class="k">if</span> requireToken != strictMode:
+        <span class="t"><span class="k">if</span> requireToken: cancel(target)</span>        <span class="c">// pending connection حذف می‌شود</span>
+        strictMode = requireToken              <span class="c">// برای reconnect های خودکار بعدی هم می‌ماند</span>
+
+    answer true when connected, false after timeout   <span class="c">// تلاش پس از timeout ادامه دارد</span>
+    startReconnect()
+
+<span class="k">func</span> startReconnect():
+    <span class="k">if</span> target == nil <span class="k">or</span> owner != nil <span class="k">or</span> bluetooth off:
+        updateScan(); <span class="k">return</span>
+    <span class="f"><span class="k">if</span> !strictMode: connect(target)</span>             <span class="c">// pending connection: بدون timeout، در background هم</span>
+    updateScan()
+
+<span class="k">func</span> updateScan():                               <span class="c">// scan فقط در foreground</span>
+    needsReconnectScan = owner == nil <span class="k">and</span> !tokenConnectInFlight
+                         <span class="k">and</span> (target != nil <span class="k">or</span> unresolvedId != nil)
+    scan <span class="k">if</span> foreground <span class="k">and</span> (pairing <span class="k">or</span> needsReconnectScan), restart every 30 s</pre>
+
+    <h3><bdi>Scan</bdi> و اتصال</h3>
+<pre class="algo"><span class="k">on</span> discover(p, ad) <span class="k">during</span> reconnect scan:
+    <span class="k">if</span> savedMac in ad.manufacturerData <span class="k">and</span> p.id != target?.id:   <span class="c">// اسکنر روی MAC address خودش</span>
+        cancel(target); unresolvedId = nil; target = p
+        <span class="t"><span class="k">if</span> strictMode:  updateScan()</span>             <span class="c">// وصل نمی‌شود، منتظر token</span>
+        <span class="f"><span class="k">else</span>:           startReconnect()</span>         <span class="c">// pending connection به MAC address</span>
+        <span class="k">return</span>
+
+    <span class="k">if</span> unresolvedId != nil:
+        <span class="k">if</span> p.id != unresolvedId: <span class="k">return</span>
+        <span class="t"><span class="k">if</span> strictMode <span class="k">and</span> !hasToken(ad): <span class="k">return</span></span>
+        unresolvedId = nil; target = p
+        <span class="t"><span class="k">if</span> strictMode:  connectNow(p)</span>
+        <span class="f"><span class="k">else</span>:           startReconnect()</span>
+        <span class="k">return</span>
+
+    <span class="t"><span class="k">if</span> strictMode <span class="k">and</span> p.id == target?.id <span class="k">and</span> hasToken(ad):</span>
+        <span class="t">connectNow(target)</span>                       <span class="c">// شرطی که اسکنر در normal mode هرگز برآورده نمی‌کند</span>
+
+<span class="k">func</span> connectNow(p):                              <span class="c">// فقط strict mode</span>
+    tokenConnectInFlight = true; updateScan()     <span class="c">// scan متوقف می‌شود</span>
+    connect(p)
+    <span class="k">after</span> 10 s: <span class="k">if</span> still in flight:
+        tokenConnectInFlight = false; cancel(p); restart scan</pre>
+
+    <h3>رویدادهای اتصال</h3>
+<pre class="algo"><span class="k">on</span> connected(p):
+    <span class="k">if</span> p == pairingCandidate:                     <span class="c">// pairing، در هر دو mode یکسان</span>
+        drop old owner and target; adoptOwner(p)
+    <span class="k">else if</span> owner == nil <span class="k">and</span> p.id == target?.id:
+        target = nil; tokenConnectInFlight = false; adoptOwner(p)
+    <span class="k">else if</span> p is not owner:
+        cancel(p)                                <span class="c">// ownership lock</span>
+
+<span class="k">func</span> adoptOwner(p):
+    owner = p; savedId = p.id                    <span class="c">// A یا B، بسته به address ای که از آن وصل شد</span>
+    discover services FEEA / 2AA2
+    query BA 05 BA 08 03  →  savedMac
+    stop scan; answer waiting reconnect calls with true; state = connected
+
+<span class="k">on</span> failedToConnect(target) <span class="k">or</span> disconnected(target, not intentional):
+    tokenConnectInFlight = false
+    <span class="k">after</span> 2 s: startReconnect()                  <span class="c">// در strict mode یعنی فقط scan</span>
+
+<span class="k">on</span> disconnected(owner):
+    owner = nil; event "not connected"
+    <span class="k">if</span> not intentional:                          <span class="c">// فاصله، خواب، فلز</span>
+        target = that peripheral; startReconnect()   <span class="c">// با همان strictMode قبلی</span>
+
+<span class="k">on</span> bluetooth off:   owner (if any) becomes target; tokenConnectInFlight = false
+<span class="k">on</span> bluetooth on:    <span class="k">if</span> target != nil: startReconnect(); restart scan</pre>
+
+    <h3><bdi>Pairing</bdi> (برای کامل بودن، مستقل از <span class="ltr">requireToken</span>)</h3>
+<pre class="algo"><span class="k">func</span> startPairing(timeout = 60 s):
+    isPairing = true; scan
+    <span class="k">return</span> "%%SpecCodeBA4403" + token            <span class="c">// برنامه آن را به شکل QR code نشان می‌دهد</span>
+
+<span class="k">on</span> discover(p, ad) <span class="k">during</span> pairing:            <span class="c">// بر reconnect scan مقدم است</span>
+    <span class="k">if</span> p is owner: <span class="k">return</span>
+    <span class="k">if</span> hasToken(ad): add p to candidates, keep max RSSI
+    <span class="k">after</span> first candidate + 1.5 s:
+        choose saved id <span class="k">if</span> among candidates, <span class="k">else</span> strongest RSSI
+        connect(choice); <span class="k">after</span> 10 s without connection: cancel, scan again</pre>
+  </section>
+
+  <section id="outcome">
+    <p class="kicker">جمع‌بندی</p>
+    <h2>نتیجه و آنچه از نسخهٔ <span class="ltr">1.0.2</span> تغییر کرد</h2>
+    <ul class="checks">
+      <li><span class="tag tag-gap">مشکل</span><div><b><bdi>Strict mode</bdi> با این اسکنر <bdi>reconnect</bdi> نمی‌کرد.</b> شرطش «<bdi>UUID</bdi> مربوط به <bdi>target</bdi> به‌همراه <bdi>token</bdi>» بود. اسکنر در <bdi>normal mode token</bdi> ندارد و در <bdi>pairing mode</bdi> از <bdi>address</bdi> دیگری <bdi>advertise</bdi> می‌کند.</div></li>
+      <li><span class="tag tag-gap">مشکل</span><div><b><bdi>Reconnect</bdi> در <bdi>background</bdi> را هم از دست می‌داد.</b> بدون <bdi>pending connection</bdi>، همه‌چیز به <bdi>scan</bdi> وابسته بود و <bdi>scan</bdi> فقط در <bdi>foreground</bdi> اجرا می‌شود.</div></li>
+      <li><span class="tag tag-guard">اکنون</span><div><b>از <span class="ltr">1.0.2</span>، <span class="mono">reconnect</span> فقط <span class="ltr">timeout</span> را می‌گیرد</b> و همیشه رفتار <bdi>default mode</bdi> را دارد: <bdi>pending connection</bdi> به‌همراه <bdi>scan</bdi> برای <bdi>MAC address</bdi>.</div></li>
+      <li><span class="tag tag-gap">از دست رفت</span><div><b>محافظت در برابر «پس‌گرفتن».</b> گوشی‌ای که اسکنر را هنوز ذخیره دارد، وقتی اسکنر آزاد باشد آن را پس می‌گیرد. راه جایگزین: هنگام تحویل اسکنر به گوشی دیگر، در گوشی قبلی <span class="mono">forgetScanner</span> را صدا بزنید. <bdi>Ownership lock</bdi> همچنان مانع می‌شود که گوشی متصل، اسکنرش را با اسکنر دیگری عوض کند.</div></li>
+    </ul>
+  </section>
+
+  <section id="open">
+    <p class="kicker">گام بعد</p>
+    <h2>موارد باز</h2>
+    <ul class="checks">
+      <li><span class="tag tag-gap">بررسی</span><div><b>آیا <bdi>temporary address</bdi> تکرار می‌شود؟</b> یعنی آیا اسکنر در <bdi>pairing</bdi> بعدی، فردا یا پس از خاموش و روشن شدن، دوباره با <bdi>UUID A</bdi> دیده می‌شود؟ کد و مستندات پاسخی نمی‌دهند. آزمون: <span class="mono">onLog</span> را در برنامهٔ نمونه فعال کنید، چند بار <bdi>pairing</bdi> انجام دهید و <bdi>UUID</bdi> سطر <span class="mono">token=true</span> را مقایسه کنید. پس از حذف <span class="ltr">requireToken</span>، پلاگین دیگر به پاسخ این پرسش وابسته نیست.</div></li>
+      <li><span class="tag tag-gap">بررسی</span><div><b><bdi>Advertise</bdi> هنگام اتصال و خواب.</b> اینکه اسکنر هنگام اتصال یا در خواب <bdi>advertise</bdi> نمی‌کند، رفتار رایج <bdi>BLE</bdi> است و روی این اسکنر تأیید نشده است.</div></li>
+      <li><span class="tag tag-gap">بررسی</span><div><b>خروج از <bdi>pairing mode</bdi> در <bdi>iOS</bdi>.</b> <bdi>SDK</bdi> اندروید پس از <bdi>pairing</bdi> به اسکنر می‌گوید <bdi>token</bdi> را پاک کند. پلاگین <bdi>iOS</bdi> این فرمان را نمی‌فرستد. برگشت اسکنر به <bdi>MAC address</bdi> خودش پس از قطع اتصال، فقط از <bdi>log</bdi> ها دیده شده است.</div></li>
+    </ul>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">این گزارش رفتار پلاگین <bdi>iOS</bdi> را تا نسخهٔ <span class="ltr">1.0.1</span> (<bdi>commit</bdi> <span class="ltr">b4c5712</span>) توضیح می‌دهد. گزینهٔ <span class="ltr">requireToken</span> در نسخهٔ <span class="ltr">1.0.2</span> (<bdi>commit</bdi> <span class="ltr">64fadbd</span>) حذف شد. جزئیات اسکنر از <bdi>SDK</bdi> اندرویدی سازنده و <bdi>Bluetooth log</bdi> های <bdi>iPad</bdi> آمده است. ۲۳ نوامبر ۲۰۲۶.</div>
+</footer>
+
+</body>
+</html>

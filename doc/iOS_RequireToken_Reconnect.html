@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>requireToken Reconnect</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: same system as Scanner_Connection_Lifecycle.html. Dark header band with a laser line, one reading column; each situation shows three lanes (scanner, phone with false, phone with true). */
+:root{
+  --bg:#f2f4f8; --surface:#ffffff; --surface-2:#e8ecf3; --fg:#131926; --muted:#566074; --line:#d3d9e4;
+  --accent:#2445c4; --accent-soft:#e3e8fb;
+  --guard:#0b7550; --guard-soft:#dcf1e7;
+  --gap:#975200; --gap-soft:#fbecd5;
+  --laser:#e0352b;
+  --band:#141b2b; --band-fg:#eef1f7; --band-muted:#aab4c7; --band-line:#34405a;
+  --f-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1219; --surface:#161c26; --surface-2:#1e2633; --fg:#e4e8ef; --muted:#9aa4b5; --line:#2b3444;
+    --accent:#86a0ff; --accent-soft:#1b2547;
+    --guard:#52d3a2; --guard-soft:#102b22;
+    --gap:#f1b65c; --gap-soft:#2e2312;
+    --laser:#ff5a4f;
+    --band:#19212f; --band-fg:#eef1f7; --band-muted:#a3adc0; --band-line:#36425a;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1219; --surface:#161c26; --surface-2:#1e2633; --fg:#e4e8ef; --muted:#9aa4b5; --line:#2b3444;
+  --accent:#86a0ff; --accent-soft:#1b2547;
+  --guard:#52d3a2; --guard-soft:#102b22;
+  --gap:#f1b65c; --gap-soft:#2e2312;
+  --laser:#ff5a4f;
+  --band:#19212f; --band-fg:#eef1f7; --band-muted:#a3adc0; --band-line:#36425a;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 var(--f-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin:0 auto;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+h1,h2,h3,h4{font-family:var(--f-display);text-wrap:balance;color:var(--fg)}
+a{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.mono{font-family:var(--f-mono);font-size:.88em}
+
+/* Header band */
+.band{background:var(--band);color:var(--band-fg);position:relative}
+.band .wrap{padding-block:44px 40px}
+.eyebrow{font:500 13px/1.6 var(--f-body);color:var(--band-muted);margin:0}
+.band h1{color:var(--band-fg);font-size:clamp(26px,4.4vw,40px);line-height:1.2;font-weight:800;margin:12px 0 14px;max-width:24ch}
+.lede{max-width:64ch;color:var(--band-muted);font-size:17px;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 0;padding:0;list-style:none}
+.meta li{font:500 12.5px/1 var(--f-body);color:var(--band-muted);border:1px solid var(--band-line);border-radius:999px;padding:8px 12px}
+.scanline{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--laser);box-shadow:0 0 10px 1px var(--laser)}
+
+/* Table of contents */
+.toc{display:flex;flex-wrap:wrap;gap:8px;padding-block:22px 6px;margin:0;list-style:none;padding-inline:0}
+.toc a{display:inline-block;text-decoration:none;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 13px;font-size:14px}
+.toc a:hover{border-color:var(--accent);color:var(--accent)}
+
+/* Sections */
+main section{padding-block:34px 10px}
+main section + section{border-top:1px solid var(--line)}
+.kicker{font:600 13px/1.5 var(--f-body);color:var(--accent);margin:0;text-transform:uppercase;letter-spacing:.06em}
+h2{font-size:clamp(21px,3vw,28px);line-height:1.3;margin:6px 0 14px;font-weight:800}
+h3{font-size:18px;line-height:1.4;margin:26px 0 8px;font-weight:700}
+p,li{max-width:72ch}
+p{margin:0 0 12px}
+.muted{color:var(--muted)}
+
+/* Short answers */
+.answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;margin-top:8px}
+.answer{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 18px 8px;min-width:0}
+.answer h3{margin:0 0 8px;font-size:17px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.answer p{font-size:15px}
+
+/* Key ideas */
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:0 28px;margin:6px 0 0}
+.ideas div{border-top:1px solid var(--line);padding-block:14px;min-width:0}
+.ideas dt{font:700 16px/1.4 var(--f-display);margin-bottom:4px}
+.ideas dd{margin:0;color:var(--muted);font-size:15px}
+
+/* Scanner conditions */
+.conds{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:14px 0 6px}
+.cond{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface);min-width:0}
+.cond h4{font:700 15.5px/1.4 var(--f-display);margin:0 0 8px}
+.cond dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14.5px}
+.cond dt{color:var(--muted)}
+.cond dd{margin:0}
+
+/* Figures */
+figure{margin:24px 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px}
+.fig-scroll{overflow-x:auto}
+.fig-scroll svg{display:block;width:100%;min-width:680px;height:auto}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px;max-width:78ch}
+.dg{color:var(--fg)}
+.dg .node{fill:var(--surface-2);stroke:var(--line);stroke-width:1.5}
+.dg .node-f{fill:var(--guard-soft);stroke:var(--guard);stroke-width:1.8}
+.dg .node-t{fill:var(--gap-soft);stroke:var(--gap);stroke-width:1.8}
+.dg .t-name{font:700 15px var(--f-display);fill:var(--fg)}
+.dg .t-sub{font:400 12.5px var(--f-body);fill:var(--muted)}
+.dg .t-code{font:600 13px var(--f-mono);fill:var(--fg)}
+.dg .edge{fill:none;stroke:var(--muted);stroke-width:1.5}
+.dg .edge-gate{stroke:var(--guard);stroke-width:2.2}
+.dg .edge-no{stroke-dasharray:5 4}
+.dg .t-edge{font:500 12.5px var(--f-body);fill:var(--muted)}
+.dg .t-gate{font:600 12.5px var(--f-body);fill:var(--guard)}
+.dg .t-bad{font:600 12.5px var(--f-body);fill:var(--gap)}
+.dg .ah{fill:var(--muted)}
+.dg .ah-gate{fill:var(--guard)}
+.dg .cross{stroke:var(--gap);stroke-width:2.2;stroke-linecap:round}
+
+/* Chips */
+.chip{display:inline-block;font:600 12px/1 var(--f-mono);padding:6px 8px;border-radius:6px;background:var(--surface-2);color:var(--fg);white-space:nowrap}
+.chip-f{background:var(--guard-soft);color:var(--guard)}
+.chip-t{background:var(--gap-soft);color:var(--gap)}
+.chip-s{background:var(--accent-soft);color:var(--accent);font-family:var(--f-body)}
+
+/* Three lanes per situation */
+.situation{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 18px 4px;margin:4px 0 16px}
+.situation p{font-size:15.5px}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:8px 0 10px}
+.lane{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px 10px;min-width:0;display:flex;flex-direction:column}
+.lane h3{margin:0 0 10px;font-size:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lane ol{margin:0;padding-inline-start:22px;font-size:15px;line-height:1.6;flex:1}
+.lane li{margin-bottom:8px;max-width:none}
+.lane li::marker{color:var(--muted);font-weight:600}
+.res{border-top:1px dashed var(--line);padding-top:10px;margin-top:4px;font-size:14.5px}
+.res b{font-weight:700}
+.res-ok b{color:var(--guard)}
+.res-bad b{color:var(--gap)}
+.lane-f{border-top:3px solid var(--guard)}
+.lane-t{border-top:3px solid var(--gap)}
+.lane-s{border-top:3px solid var(--accent)}
+.assume{font:600 11px/1 var(--f-body);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:2px 5px;margin-inline-start:6px;white-space:nowrap;text-transform:uppercase;letter-spacing:.04em}
+
+.callout{background:var(--accent-soft);border-radius:12px;padding:16px 18px 6px;margin:18px 0}
+.callout h3{margin-top:0;font-size:16.5px}
+
+/* Checks */
+.checks{list-style:none;padding:0;margin:8px 0 0}
+.checks li{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;padding-block:12px;border-top:1px solid var(--line);max-width:none}
+.checks li > div{max-width:72ch}
+.tag{font:700 11.5px/1 var(--f-body);text-align:center;padding:6px 0;border-radius:6px;align-self:start;margin-top:3px;text-transform:uppercase;letter-spacing:.04em}
+.tag-guard{background:var(--guard-soft);color:var(--guard)}
+.tag-gap{background:var(--gap-soft);color:var(--gap)}
+.checks b{font-weight:700}
+
+/* Tables */
+.table-wrap{overflow-x:auto;margin:14px 0 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:820px;font-size:14.5px}
+th,td{text-align:start;vertical-align:top;padding:10px 14px}
+thead th{font:600 12.5px/1.5 var(--f-body);color:var(--muted);background:var(--surface-2);text-transform:uppercase;letter-spacing:.04em}
+tbody th{font-weight:700}
+tbody tr + tr th, tbody tr + tr td{border-top:1px solid var(--line)}
+td.ok{color:var(--guard)}
+td.bad{color:var(--gap)}
+
+/* Algorithms */
+pre.algo{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow-x:auto;font:13px/1.75 var(--f-mono);margin:12px 0 18px;color:var(--fg);tab-size:4}
+pre.algo .c{color:var(--muted)}
+pre.algo .k{color:var(--accent);font-weight:500}
+pre.algo .f{background:var(--guard-soft);color:var(--guard);border-radius:3px;padding:0 2px}
+pre.algo .t{background:var(--gap-soft);color:var(--gap);border-radius:3px;padding:0 2px}
+.legend{display:flex;flex-wrap:wrap;gap:10px 18px;font-size:14px;color:var(--muted);margin:6px 0 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+
+footer{border-top:1px solid var(--line);margin-top:30px}
+footer .wrap{padding-block:22px 40px;font-size:13.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <p class="eyebrow">zebra_handheld_scanner · iOS · reconnect(requireToken)</p>
+    <h1>Reconnecting on iOS with requireToken false and true</h1>
+    <p class="lede">How the iOS plugin got back to a saved scanner with <span class="mono">requireToken</span> set to false and to true, in five situations: what the scanner does, what the phone does, and the logic behind each. The option was removed in 1.0.2. Reconnecting now always works the way false did.</p>
+    <ul class="meta">
+      <li>Plugin behavior up to 1.0.1</li>
+      <li>Removed in 1.0.2</li>
+      <li>iOS only</li>
+      <li>23 November 2026</li>
+    </ul>
+  </div>
+  <div class="scanline" aria-hidden="true"></div>
+</header>
+
+<nav class="wrap" aria-label="Sections">
+  <ul class="toc">
+    <li><a href="#short">Short answer</a></li>
+    <li><a href="#ideas">Key ideas</a></li>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#s1">1. Never connected</a></li>
+    <li><a href="#s2">2. Connected before</a></li>
+    <li><a href="#s3">3. Connecting</a></li>
+    <li><a href="#s4">4. Dropped, reconnecting</a></li>
+    <li><a href="#s5">5. Connected</a></li>
+    <li><a href="#scenario">A full day</a></li>
+    <li><a href="#algo-scanner">Scanner logic</a></li>
+    <li><a href="#algo-phone">Phone logic</a></li>
+    <li><a href="#outcome">Outcome</a></li>
+    <li><a href="#open">Open questions</a></li>
+  </ul>
+</nav>
+
+<main class="wrap">
+
+  <section id="short">
+    <p class="kicker">Summary</p>
+    <h2>Short answer</h2>
+    <div class="answers">
+      <div class="answer">
+        <h3><span class="chip chip-f">requireToken: false</span> The default</h3>
+        <p>The phone asks iOS to connect to the saved scanner and leaves that request open (a <b>pending connection</b>). iOS connects whenever it hears the scanner, even with the app in the background, and never gives up. While the app is on screen, the phone also looks for the scanner by its MAC address.</p>
+        <p>The token isn't checked. Being the saved scanner is enough.</p>
+      </div>
+      <div class="answer">
+        <h3><span class="chip chip-t">requireToken: true</span> Strict</h3>
+        <p>No pending connection, and any existing one is cancelled. The phone only looks for the scanner while the app is on screen, and connects only when that scanner is <b>also sending this phone's token</b>. Each attempt gets 10 seconds.</p>
+        <p>The idea was to stop a phone from taking back a scanner that another phone has since paired with.</p>
+      </div>
+      <div class="answer">
+        <h3>Why it was removed</h3>
+        <p>The scanner sends the token only right after reading the pairing QR code, and then from a <b>temporary address</b>. The rest of the time it uses <b>its own address</b>, with no token. Strict mode needed both at once: the expected device and the token. The scanner never offers both.</p>
+        <p>So with this scanner, strict mode practically never reconnected, and it gave up reconnecting in the background too.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="ideas">
+    <p class="kicker">Terms</p>
+    <h2>Key ideas</h2>
+
+    <h3>The scanner is always in one of three conditions</h3>
+    <div class="conds">
+      <div class="cond">
+        <h4>Pairing mode</h4>
+        <dl>
+          <dt>When</dt><dd>It just read the pairing QR code</dd>
+          <dt>Visible?</dt><dd>Yes, from a temporary address</dd>
+          <dt>Sends</dt><dd>This phone's token</dd>
+        </dl>
+      </div>
+      <div class="cond">
+        <h4>Available</h4>
+        <dl>
+          <dt>When</dt><dd>Not connected, not pairing</dd>
+          <dt>Visible?</dt><dd>Yes, from its own address</dd>
+          <dt>Sends</dt><dd>Its name and MAC address, no token</dd>
+        </dl>
+      </div>
+      <div class="cond">
+        <h4>Connected</h4>
+        <dl>
+          <dt>When</dt><dd>Linked to one phone</dd>
+          <dt>Visible?</dt><dd>No (assumed)</dd>
+          <dt>Sends</dt><dd>Barcodes, to that phone only</dd>
+        </dl>
+      </div>
+    </div>
+    <p class="muted">A phone can only connect to a scanner that is visible, meaning it's sending out Bluetooth announcements (in Bluetooth terms, <i>advertising</i>). So an available scanner has to be visible, or nobody could ever reconnect to it.</p>
+
+    <dl class="ideas">
+      <div>
+        <dt>Token</dt>
+        <dd>4 random bytes the iOS plugin creates once and keeps until <span class="mono">forgetScanner</span>. It's part of the pairing QR code: <span class="mono">%%SpecCodeBA4403&lt;token&gt;</span>. After reading the code, the scanner includes it in its announcements (service data <span class="mono">FD05</span> or manufacturer data, company <span class="mono">0x0133</span>).</dd>
+      </div>
+      <div>
+        <dt>Two addresses, two UUIDs</dt>
+        <dd>iOS never shows apps a Bluetooth address. It gives each address a made-up ID (a UUID) instead, and that UUID is different on every phone. The temporary address gets <b>UUID A</b>, the scanner's own address gets <b>UUID B</b>. So iOS sees one scanner as two devices.</dd>
+      </div>
+      <div>
+        <dt>What the phone remembers</dt>
+        <dd>The UUID of the last connection, and the scanner's MAC address. Right after every connection, the phone asks the scanner for its MAC address (command <span class="mono">BA 05 BA 08 03</span>).</dd>
+      </div>
+      <div>
+        <dt>Target</dt>
+        <dd>The device the phone is trying to reach. If iOS has forgotten the saved UUID (after a reboot or a Bluetooth reset), the target is <b>unresolved</b> until the phone finds it while looking around.</dd>
+      </div>
+      <div>
+        <dt>Pending connection</dt>
+        <dd>A connection request with no time limit. iOS keeps it and completes it as soon as it hears that address, even when the app is in the background. Only the default mode used it.</dd>
+      </div>
+      <div>
+        <dt>Looking for the scanner</dt>
+        <dd>The phone listening to announcements around it (a <i>scan</i>). It only runs while the app is on screen, and restarts every 30 seconds.</dd>
+      </div>
+      <div>
+        <dt>The mode was remembered</dt>
+        <dd>The <span class="mono">requireToken</span> value of the last <span class="mono">reconnect</span> call was kept. Automatic reconnects later on, for example after the scanner went out of range, used the same value. If the app never sent true, everything ran in the default mode.</dd>
+      </div>
+      <div>
+        <dt>App states</dt>
+        <dd><span class="mono">idle</span>, <span class="mono">pairing</span>, <span class="mono">reconnecting</span>, <span class="mono">connected</span>. There's no separate "connecting" state: it falls under pairing on the first connection and under reconnecting afterwards.</dd>
+      </div>
+    </dl>
+
+    <figure>
+      <div class="fig-scroll">
+        <svg class="dg" viewBox="0 0 860 320" role="img" aria-label="The scanner's two identities and what each mode accepts. The default mode finds the available scanner by its MAC address and connects. Strict mode wants the token, which the available scanner never sends; the pairing-mode identity only matches under an unconfirmed condition.">
+          <defs>
+            <marker id="ah1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="ag1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path class="ah-gate" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+
+          <!-- Phone rules (left) -->
+          <rect class="node node-t" x="20" y="30" width="250" height="100" rx="10"/>
+          <text class="t-code" x="145" y="60" text-anchor="middle">requireToken: true</text>
+          <text class="t-sub" x="145" y="85" text-anchor="middle">accepts: the target's UUID</text>
+          <text class="t-sub" x="145" y="108" text-anchor="middle">and the token, both at once</text>
+
+          <rect class="node node-f" x="20" y="190" width="250" height="100" rx="10"/>
+          <text class="t-code" x="145" y="220" text-anchor="middle">requireToken: false</text>
+          <text class="t-sub" x="145" y="245" text-anchor="middle">accepts: the saved UUID</text>
+          <text class="t-sub" x="145" y="268" text-anchor="middle">or the MAC address in an announcement</text>
+
+          <!-- Scanner identities (right) -->
+          <rect class="node" x="590" y="30" width="250" height="100" rx="10"/>
+          <text class="t-name" x="715" y="60" text-anchor="middle">Scanner · pairing mode</text>
+          <text class="t-sub" x="715" y="85" text-anchor="middle">temporary address → UUID A</text>
+          <text class="t-sub" x="715" y="108" text-anchor="middle">token ✓ · MAC address ✗</text>
+
+          <rect class="node" x="590" y="190" width="250" height="100" rx="10"/>
+          <text class="t-name" x="715" y="220" text-anchor="middle">Scanner · available</text>
+          <text class="t-sub" x="715" y="245" text-anchor="middle">own address → UUID B</text>
+          <text class="t-sub" x="715" y="268" text-anchor="middle">token ✗ · MAC address ✓</text>
+
+          <!-- true -> A: conditional -->
+          <path class="edge edge-no" d="M270 70 H586" marker-end="url(#ah1)"/>
+          <text class="t-edge" x="430" y="60" text-anchor="middle">only if the target is still A</text>
+          <text class="t-edge" x="430" y="92" text-anchor="middle">and the scanner reuses that address</text>
+
+          <!-- true -> B: blocked -->
+          <path class="edge edge-no" d="M145 130 V160 H715 V176"/>
+          <line class="cross" x1="709" y1="174" x2="721" y2="186"/>
+          <line class="cross" x1="721" y1="174" x2="709" y2="186"/>
+          <text class="t-bad" x="430" y="152" text-anchor="middle">✗ never sends the token</text>
+
+          <!-- false -> B: accepted -->
+          <path class="edge edge-gate" d="M270 240 H586" marker-end="url(#ag1)"/>
+          <text class="t-gate" x="430" y="230" text-anchor="middle">✓ MAC address in the announcement</text>
+          <text class="t-edge" x="430" y="262" text-anchor="middle">pending connection, plus looking around</text>
+        </svg>
+      </div>
+      <figcaption>The scanner shows up as two devices, and each one carries only one of the two clues. The default mode relies on the MAC address, which the available scanner always sends. Strict mode wanted the token on the target, but the available scanner never sends it.</figcaption>
+    </figure>
+  </section>
+
+  <section id="overview">
+    <p class="kicker">Reference</p>
+    <h2>The five situations at a glance</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">Situation</th><th scope="col">Scanner</th><th scope="col">Phone · false</th><th scope="col">Phone · true</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">1. Not connected, never connected</th><td>Available, or connected to another phone. It doesn't have this phone's token.</td><td><span class="mono">reconnect</span> returns false right away. Nothing starts. Pairing is the only way in.</td><td>Same as false.</td></tr>
+          <tr><th scope="row">2. Not connected, connected before</th><td>Available: own address, MAC address, no token.</td><td class="ok">Pending connection, plus looking for the MAC address. Connects, even in the background if the saved UUID is B.</td><td class="bad">No pending connection. Looks only while the app is on screen, and waits for the token. Practically never connects.</td></tr>
+          <tr><th scope="row">3. Connecting</th><td>Accepts the phone's connection.</td><td>iOS finishes the pending connection, with no time limit. On failure, tries again after 2 seconds.</td><td>Stops looking and connects, with a 10-second limit. On failure or timeout, goes back to looking and waiting for the token.</td></tr>
+          <tr><th scope="row">4. Was connected, dropped, reconnecting</th><td>Becomes available again, on its own address.</td><td class="ok">Starts by itself, straight away. The first time after pairing it needs the app on screen; after that, background works too.</td><td class="bad">Starts by itself, but waits for the token forever.</td></tr>
+          <tr><th scope="row">5. Connected</th><td>Sends barcodes and answers questions, including its MAC address.</td><td>Owner. Stops looking. Ownership lock.</td><td>Same. Only the strict setting is remembered for the next drop.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Situation 1 -->
+  <section id="s1">
+    <p class="kicker">Situation 1</p>
+    <h2>Not connected, never connected</h2>
+    <div class="situation">
+      <p>The phone has no saved scanner: no UUID and no MAC address. This is right after installing the app, or after <span class="mono">forgetScanner</span>, which clears both and creates a new token. The app state is <span class="mono">idle</span>.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">Scanner</span></h3>
+        <ol>
+          <li>If it isn't connected to another phone, it's available: it announces its name and MAC address from its own address. This phone's token isn't in there.</li>
+          <li>If it's connected to another phone, it isn't visible.<span class="assume">Assumed</span></li>
+          <li>Only when the operator reads this phone's QR code with it does it switch to pairing mode and announce this phone's token from a temporary address.</li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">false</span><span class="chip chip-t">true</span> Phone, both modes</h3>
+        <ol>
+          <li><span class="mono">reconnect</span> returns false right away (log: <span class="mono">no saved scanner</span>). Nothing starts.</li>
+          <li>The phone doesn't look for anything and ignores whatever it hears.</li>
+          <li>Pairing is the only way forward. <span class="mono">startPairing</span> returns the QR code content and starts looking, for 60 seconds by default and only while the app is on screen.</li>
+          <li>For 1.5 seconds it collects every scanner sending this phone's token. The saved scanner wins if it's among them, otherwise the strongest signal. Then it connects, with 10 seconds to succeed (<a href="#s3">situation 3</a>).</li>
+        </ol>
+        <p class="res"><span class="mono">requireToken</span> made no difference here. There was nothing saved to reconnect to, and pairing always checks the token.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Situation 2 -->
+  <section id="s2">
+    <p class="kicker">Situation 2</p>
+    <h2>Not connected, connected before</h2>
+    <div class="situation">
+      <p>The phone has a saved scanner: the UUID of the last connection and, if the scanner answered, its MAC address. For example, the app was just opened, or it called <span class="mono">disconnect</span> earlier. The plugin doesn't reconnect by itself when the app starts. The app has to call <span class="mono">reconnect</span>.</p>
+      <p class="muted">Which UUID is saved? Right after pairing, A (the temporary address). After the first successful reconnect over the scanner's own address, B.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">Scanner</span></h3>
+        <ol>
+          <li>It's available, announcing from its own address, which iOS sees as UUID B. The MAC address is in the announcement. The token isn't.</li>
+          <li>It only uses a temporary address again if it reads the QR code again.</li>
+          <li>If it's asleep or out of range, the phone can't hear it, and neither mode can do anything.</li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">requireToken: false</span></h3>
+        <ol>
+          <li>Checks: there's a saved scanner, it isn't already connected, Bluetooth is on. If not, it answers right away.</li>
+          <li>Asks iOS for the saved UUID. If iOS still knows it, that device becomes the target. If not, the target stays unresolved until the phone finds it.</li>
+          <li>Opens a pending connection to the target.</li>
+          <li>Meanwhile, while the app is on screen, it looks around. An announcement with the saved MAC address but a different UUID becomes the new target, and the pending connection moves to it.</li>
+          <li>If it hears the unresolved UUID, that device becomes the target and gets a pending connection.</li>
+          <li>The app state is <span class="mono">reconnecting</span>. If the scanner connects within the timeout (5 seconds by default) the call returns true. Otherwise it returns false and the phone keeps trying.</li>
+        </ol>
+        <p class="res res-ok"><b>Connects.</b> If the saved UUID is B, even in the background. If it's A, the first time needs the app on screen so the phone can find the MAC address.</p>
+      </div>
+      <div class="lane lane-t">
+        <h3><span class="chip chip-t">requireToken: true</span></h3>
+        <ol>
+          <li>Same checks, same choice of target.</li>
+          <li>If the mode just switched to strict, any pending connection is cancelled. No new one is opened.</li>
+          <li>Looks around only while the app is on screen. In the background, nothing happens.</li>
+          <li>An announcement with the MAC address from a different UUID: the target moves to B, but the phone doesn't connect. It waits for the token.</li>
+          <li>It connects only when an announcement from the target (or the unresolved UUID) also carries this phone's token.</li>
+          <li>The app state is <span class="mono">reconnecting</span>. The call returns false after the timeout, and the phone keeps looking.</li>
+        </ol>
+        <p class="res res-bad"><b>Practically never connects.</b> B never carries the token. A carries it only in pairing mode, and only helps if the target is still A and the scanner reuses the same temporary address.</p>
+      </div>
+    </div>
+    <div class="callout">
+      <h3>What strict mode was for</h3>
+      <p>Phone B has paired scanner 1, but phone A still has it saved. Whenever scanner 1 is free (not connected to phone B), phone A in the default mode finds it by its MAC address and takes it back. Requiring phone A's token was meant to stop that. With this scanner, the same rule also blocked every reconnect.</p>
+    </div>
+  </section>
+
+  <!-- Situation 3 -->
+  <section id="s3">
+    <p class="kicker">Situation 3</p>
+    <h2>Connecting</h2>
+    <div class="situation">
+      <p>The phone has found the scanner and the connection is being set up. The phone always starts the connection; the scanner only accepts it. There's no separate app state for this: it's <span class="mono">pairing</span> on the first connection and <span class="mono">reconnecting</span> on a reconnect. Calls to <span class="mono">reconnect</span> wait until the scanner connects or their timeout runs out.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">Scanner</span></h3>
+        <ol>
+          <li>Accepts the phone's connection.</li>
+          <li>Offers the vendor's GATT service (<span class="mono">FEEA</span>) and its command characteristic (<span class="mono">2AA2</span>).</li>
+          <li>Stops announcing once connected.<span class="assume">Assumed</span></li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">requireToken: false</span></h3>
+        <ol>
+          <li>iOS makes the connection itself, from the pending connection, as soon as it hears the target.</li>
+          <li>The plugin puts no time limit on the connection itself. It keeps looking around while the app is on screen.</li>
+          <li>If iOS reports a failure, or the link drops before it's complete, the pending connection is opened again 2 seconds later.</li>
+          <li>Any connection that isn't the target, the pairing candidate or the owner is closed immediately.</li>
+        </ol>
+        <p class="res res-ok"><b>It never gives up</b>, until the app calls <span class="mono">disconnect</span> or <span class="mono">forgetScanner</span>.</p>
+      </div>
+      <div class="lane lane-t">
+        <h3><span class="chip chip-t">requireToken: true</span></h3>
+        <ol>
+          <li>A connection only starts when the phone hears the target sending this phone's token.</li>
+          <li>The phone stops looking and connects to the target directly.</li>
+          <li>10-second limit: if it hasn't connected by then, the attempt is cancelled and the phone starts looking again.</li>
+          <li>Failure or early drop: 2 seconds later, the phone only resumes looking (no direct connection) and keeps waiting for the token.</li>
+        </ol>
+        <p class="res res-bad"><b>Rarely got this far</b>, because the starting condition (target plus token) almost never happened.</p>
+      </div>
+    </div>
+    <div class="callout">
+      <h3>The first connection is the same in both modes</h3>
+      <p>When pairing, the phone connects to the chosen scanner (on its temporary address, UUID A) and gives it 10 seconds. If that fails, it goes back to looking for scanners with its token. <span class="mono">requireToken</span> had no effect on this path.</p>
+    </div>
+  </section>
+
+  <!-- Situation 4 -->
+  <section id="s4">
+    <p class="kicker">Situation 4</p>
+    <h2>Was connected, dropped, now reconnecting</h2>
+    <div class="situation">
+      <p><b>Unexpected drop</b> (too far away, the scanner fell asleep, a metal shelf, the scanner was switched off): the plugin starts reconnecting immediately, on its own. That's what this section covers.</p>
+      <p class="muted"><b>Disconnect on purpose</b> (<span class="mono">disconnect</span>): nothing happens automatically. Until the app calls <span class="mono">reconnect</span>, it's <a href="#s2">situation 2</a>. <b><span class="mono">forgetScanner</span></b>: <a href="#s1">situation 1</a>. <b>Bluetooth turned off</b>: the connected scanner becomes the target, and reconnecting resumes when Bluetooth is back.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">Scanner</span></h3>
+        <ol>
+          <li>Loses the connection.</li>
+          <li>Once it's awake and in range, it's available again: announcing from its own address (UUID B), with its MAC address and without the token. This is true even if the last connection was over the temporary address (UUID A).</li>
+          <li>After pairing, the iOS plugin never tells the scanner to leave pairing mode (the Android SDK sends <span class="mono">%%SpecCodeBA4400</span>). That the scanner goes back to its own address has been seen in Bluetooth logs.</li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">requireToken: false</span></h3>
+        <ol>
+          <li>The device that was connected, with the same UUID, becomes the target. The app gets a "not connected" event and the <span class="mono">reconnecting</span> state.</li>
+          <li>A pending connection to it is opened straight away.</li>
+          <li>If the last connection was over B: iOS connects whenever the scanner comes back, even in the background.</li>
+          <li>If this is the first drop after pairing (the connection was over A): the pending connection to A never completes, because the scanner now shows up as B. While the app is on screen, the phone finds the MAC address in B's announcement and moves the target to B. Once connected, B is saved.</li>
+          <li>On failure, it tries again after 2 seconds.</li>
+        </ol>
+        <p class="res res-ok"><b>Reconnects on its own.</b> Only the first time after pairing does the app need to be on screen.</p>
+      </div>
+      <div class="lane lane-t">
+        <h3><span class="chip chip-t">requireToken: true</span></h3>
+        <ol>
+          <li>The same device becomes the target. The strict setting from the last <span class="mono">reconnect</span> call still applies.</li>
+          <li>No pending connection. The phone only looks around, and only while the app is on screen.</li>
+          <li>B's announcement with the MAC address: the target moves to B, but no connection starts.</li>
+          <li>The phone waits for the target to send this phone's token, which an available scanner never does.</li>
+          <li>If the operator reads the QR code again, the scanner announces from the temporary address, which doesn't match target B. Only if the app has also started pairing does pairing pick the scanner up.</li>
+        </ol>
+        <p class="res res-bad"><b>Never reconnects.</b> The state stays <span class="mono">reconnecting</span> for good, unless the scanner is paired again.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Situation 5 -->
+  <section id="s5">
+    <p class="kicker">Situation 5</p>
+    <h2>Connected</h2>
+    <div class="situation">
+      <p>One scanner is the owner. The app state is <span class="mono">connected</span>. Both modes behave the same here.</p>
+    </div>
+    <div class="lanes">
+      <div class="lane lane-s">
+        <h3><span class="chip chip-s">Scanner</span></h3>
+        <ol>
+          <li>Linked to one phone and not visible to others.<span class="assume">Assumed</span></li>
+          <li>Sends every barcode it reads to the phone, through the vendor's service.</li>
+          <li>Answers the phone's questions: its MAC address (<span class="mono">BA 05 BA 08 03</span>, as 12 hex characters), name, firmware version and battery level.</li>
+        </ol>
+      </div>
+      <div class="lane lane-f">
+        <h3><span class="chip chip-f">false</span><span class="chip chip-t">true</span> Phone, both modes</h3>
+        <ol>
+          <li>The scanner becomes the owner and its UUID is saved: A if it connected over the temporary address, B if over its own address.</li>
+          <li>Finds the scanner's services. The first thing it asks for is the MAC address, which it saves.</li>
+          <li>Stops looking around and ignores other scanners.</li>
+          <li>Ownership lock: any other connection is closed, and only the owner's data becomes barcodes.</li>
+          <li>Any <span class="mono">reconnect</span> calls still waiting return true, and the app gets the "connected" event.</li>
+        </ol>
+        <p class="res">The only difference: the strict setting is remembered and decides what happens after the next drop (<a href="#s4">situation 4</a>).</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="scenario">
+    <p class="kicker">Side by side</p>
+    <h2>A full day</h2>
+    <p>One scanner, one phone, from pairing to restarting the app. The app is on screen unless stated otherwise.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">What happens</th><th scope="col">Scanner</th><th scope="col">Phone · false</th><th scope="col">Phone · true</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">1. The operator reads the QR code</th><td>Pairing mode: temporary address (UUID A), with the token</td><td>Connects over A. Saves A and the MAC address.</td><td>Same</td></tr>
+          <tr><th scope="row">2. The scanner goes out of range</th><td>Connection drops</td><td>Target A, pending connection, looking around</td><td>Target A, looking around only</td></tr>
+          <tr><th scope="row">3. The scanner comes back</th><td>Available: own address (UUID B), no token</td><td class="ok">Finds the MAC address, target B, connects. Saves B.</td><td class="bad">Target B, waiting for the token</td></tr>
+          <tr><th scope="row">4. Out of range and back again, app in the background</th><td>Available, B</td><td class="ok">Pending connection to B, connects</td><td class="bad">Nothing: looking around stops in the background</td></tr>
+          <tr><th scope="row">5. The app is closed and reopened, <span class="mono">reconnect</span></th><td>Available, B</td><td class="ok">B is saved: pending connection, connects</td><td class="bad">A is still saved: target A, finds the MAC address, target B, waits for the token</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="algo-scanner">
+    <p class="kicker">Logic</p>
+    <h2>Scanner</h2>
+    <p>The scanner's behavior comes from the vendor's Android SDK and from Bluetooth logs, not from firmware documentation. Lines marked "assumed" are common Bluetooth behavior that hasn't been confirmed on this scanner.</p>
+<pre class="algo"><span class="k">on</span> read QR "%%SpecCodeBA4403&lt;token&gt;":                 <span class="c">// pairing mode</span>
+    enter BLE pairing mode
+    advertise from TEMPORARY address            <span class="c">// iOS: UUID A</span>
+        token in service data FD05 or manufacturer data (0x0133)
+
+<span class="k">on</span> not connected and not pairing:                       <span class="c">// available</span>
+    advertise from OWN address                  <span class="c">// iOS: UUID B</span>
+        name + own MAC in manufacturer data, NO token
+
+<span class="k">on</span> phone connects:                                       <span class="c">// connected</span>
+    stop advertising                            <span class="c">// assumed</span>
+    serve GATT service FEEA, command characteristic 2AA2
+    <span class="k">on</span> command BA 05 BA 08 03:  reply own MAC as 12 ASCII hex characters
+    <span class="k">on</span> barcode read:            notify barcode bytes
+
+<span class="k">on</span> sleep / out of range:
+    no advertising, phone cannot find it        <span class="c">// assumed</span></pre>
+  </section>
+
+  <section id="algo-phone">
+    <p class="kicker">Logic</p>
+    <h2>Phone (iOS plugin up to 1.0.1)</h2>
+    <p>Pseudocode of the plugin's actual code. <span class="mono">strictMode</span> is the remembered <span class="mono">requireToken</span> value. Lines that run in only one mode are highlighted.</p>
+    <div class="legend">
+      <span><span class="chip chip-f">false</span> default mode only</span>
+      <span><span class="chip chip-t">true</span> strict mode only</span>
+    </div>
+
+    <h3>The app's call</h3>
+<pre class="algo"><span class="k">func</span> reconnect(requireToken, timeout = 5 s):
+    <span class="k">if</span> savedId == nil:            <span class="k">return</span> false     <span class="c">// no saved scanner (situation 1)</span>
+    <span class="k">if</span> owner?.id == savedId:     <span class="k">return</span> true      <span class="c">// already connected</span>
+    <span class="k">if</span> bluetooth != poweredOn:   <span class="k">return</span> false
+
+    <span class="k">if</span> target?.id != savedId:
+        cancel(target)
+        target = knownPeripheral(savedId)      <span class="c">// iOS still knows it, or it's connected elsewhere</span>
+        <span class="k">if</span> target == nil: unresolvedId = savedId   <span class="c">// has to be found by scanning</span>
+
+    <span class="k">if</span> requireToken != strictMode:
+        <span class="t"><span class="k">if</span> requireToken: cancel(target)</span>        <span class="c">// drops the pending connection</span>
+        strictMode = requireToken              <span class="c">// also used for later automatic reconnects</span>
+
+    answer true when connected, false after timeout   <span class="c">// keeps trying after the timeout</span>
+    startReconnect()
+
+<span class="k">func</span> startReconnect():
+    <span class="k">if</span> target == nil <span class="k">or</span> owner != nil <span class="k">or</span> bluetooth off:
+        updateScan(); <span class="k">return</span>
+    <span class="f"><span class="k">if</span> !strictMode: connect(target)</span>             <span class="c">// pending connection: no time limit, works in background</span>
+    updateScan()
+
+<span class="k">func</span> updateScan():                               <span class="c">// scanning only runs in the foreground</span>
+    needsReconnectScan = owner == nil <span class="k">and</span> !tokenConnectInFlight
+                         <span class="k">and</span> (target != nil <span class="k">or</span> unresolvedId != nil)
+    scan <span class="k">if</span> foreground <span class="k">and</span> (pairing <span class="k">or</span> needsReconnectScan), restart every 30 s</pre>
+
+    <h3>Looking around and connecting</h3>
+<pre class="algo"><span class="k">on</span> discover(p, ad) <span class="k">during</span> reconnect scan:
+    <span class="k">if</span> savedMac in ad.manufacturerData <span class="k">and</span> p.id != target?.id:   <span class="c">// scanner on its own address</span>
+        cancel(target); unresolvedId = nil; target = p
+        <span class="t"><span class="k">if</span> strictMode:  updateScan()</span>             <span class="c">// doesn't connect, waits for the token</span>
+        <span class="f"><span class="k">else</span>:           startReconnect()</span>         <span class="c">// pending connection to the own address</span>
+        <span class="k">return</span>
+
+    <span class="k">if</span> unresolvedId != nil:
+        <span class="k">if</span> p.id != unresolvedId: <span class="k">return</span>
+        <span class="t"><span class="k">if</span> strictMode <span class="k">and</span> !hasToken(ad): <span class="k">return</span></span>
+        unresolvedId = nil; target = p
+        <span class="t"><span class="k">if</span> strictMode:  connectNow(p)</span>
+        <span class="f"><span class="k">else</span>:           startReconnect()</span>
+        <span class="k">return</span>
+
+    <span class="t"><span class="k">if</span> strictMode <span class="k">and</span> p.id == target?.id <span class="k">and</span> hasToken(ad):</span>
+        <span class="t">connectNow(target)</span>                       <span class="c">// an available scanner never meets this</span>
+
+<span class="k">func</span> connectNow(p):                              <span class="c">// strict mode only</span>
+    tokenConnectInFlight = true; updateScan()     <span class="c">// scanning stops</span>
+    connect(p)
+    <span class="k">after</span> 10 s: <span class="k">if</span> still in flight:
+        tokenConnectInFlight = false; cancel(p); restart scan</pre>
+
+    <h3>Connection events</h3>
+<pre class="algo"><span class="k">on</span> connected(p):
+    <span class="k">if</span> p == pairingCandidate:                     <span class="c">// pairing, same in both modes</span>
+        drop old owner and target; adoptOwner(p)
+    <span class="k">else if</span> owner == nil <span class="k">and</span> p.id == target?.id:
+        target = nil; tokenConnectInFlight = false; adoptOwner(p)
+    <span class="k">else if</span> p is not owner:
+        cancel(p)                                <span class="c">// ownership lock</span>
+
+<span class="k">func</span> adoptOwner(p):
+    owner = p; savedId = p.id                    <span class="c">// A or B, depending on the address it came from</span>
+    discover services FEEA / 2AA2
+    query BA 05 BA 08 03  →  savedMac
+    stop scan; answer waiting reconnect calls with true; state = connected
+
+<span class="k">on</span> failedToConnect(target) <span class="k">or</span> disconnected(target, not intentional):
+    tokenConnectInFlight = false
+    <span class="k">after</span> 2 s: startReconnect()                  <span class="c">// in strict mode: scanning only</span>
+
+<span class="k">on</span> disconnected(owner):
+    owner = nil; event "not connected"
+    <span class="k">if</span> not intentional:                          <span class="c">// distance, sleep, metal</span>
+        target = that peripheral; startReconnect()   <span class="c">// with the same strictMode as before</span>
+
+<span class="k">on</span> bluetooth off:   owner (if any) becomes target; tokenConnectInFlight = false
+<span class="k">on</span> bluetooth on:    <span class="k">if</span> target != nil: startReconnect(); restart scan</pre>
+
+    <h3>Pairing (for completeness, not affected by requireToken)</h3>
+<pre class="algo"><span class="k">func</span> startPairing(timeout = 60 s):
+    isPairing = true; scan
+    <span class="k">return</span> "%%SpecCodeBA4403" + token            <span class="c">// the app shows it as a QR code</span>
+
+<span class="k">on</span> discover(p, ad) <span class="k">during</span> pairing:            <span class="c">// takes priority over the reconnect scan</span>
+    <span class="k">if</span> p is owner: <span class="k">return</span>
+    <span class="k">if</span> hasToken(ad): add p to candidates, keep max RSSI
+    <span class="k">after</span> first candidate + 1.5 s:
+        choose saved id <span class="k">if</span> among candidates, <span class="k">else</span> strongest RSSI
+        connect(choice); <span class="k">after</span> 10 s without connection: cancel, scan again</pre>
+  </section>
+
+  <section id="outcome">
+    <p class="kicker">Wrap-up</p>
+    <h2>Outcome, and what changed in 1.0.2</h2>
+    <ul class="checks">
+      <li><span class="tag tag-gap">Problem</span><div><b>Strict mode didn't reconnect with this scanner.</b> It needed the target's UUID and the token together. An available scanner has no token, and a scanner in pairing mode shows up under a different address.</div></li>
+      <li><span class="tag tag-gap">Problem</span><div><b>It also lost reconnecting in the background.</b> Without a pending connection, everything depended on looking around, which only happens while the app is on screen.</div></li>
+      <li><span class="tag tag-guard">Now</span><div><b>Since 1.0.2, <span class="mono">reconnect</span> only takes <span class="mono">timeout</span></b> and always behaves like the default mode: a pending connection, plus looking for the MAC address.</div></li>
+      <li><span class="tag tag-gap">Lost</span><div><b>Protection against taking a scanner back.</b> A phone that still has the scanner saved will take it back whenever it's free. Instead: when a scanner moves to another phone, call <span class="mono">forgetScanner</span> on the old one. The ownership lock still stops a connected phone from swapping its scanner for a different one.</div></li>
+    </ul>
+  </section>
+
+  <section id="open">
+    <p class="kicker">Next</p>
+    <h2>Open questions</h2>
+    <ul class="checks">
+      <li><span class="tag tag-gap">Check</span><div><b>Does the temporary address repeat?</b> In other words, does the scanner show up as UUID A again the next time it pairs, tomorrow or after a restart? Neither the code nor the docs say. To test: turn on <span class="mono">onLog</span> in the example app, pair a few times, and compare the UUID on the <span class="mono">token=true</span> lines. Since <span class="mono">requireToken</span> is gone, the plugin no longer depends on the answer.</div></li>
+      <li><span class="tag tag-gap">Check</span><div><b>Is the scanner invisible while connected or asleep?</b> That's how Bluetooth devices usually behave, but it hasn't been confirmed on this scanner.</div></li>
+      <li><span class="tag tag-gap">Check</span><div><b>Leaving pairing mode on iOS.</b> After pairing, the Android SDK tells the scanner to clear the token. The iOS plugin doesn't send that command. That the scanner returns to its own address after a drop has only been seen in logs.</div></li>
+    </ul>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">This report describes the iOS plugin up to 1.0.1 (commit b4c5712). The <span class="mono">requireToken</span> option was removed in 1.0.2 (commit 64fadbd). Scanner details come from the vendor's Android SDK and iPad Bluetooth logs. 23 November 2026.</div>
+</footer>
+
+</body>
+</html>
