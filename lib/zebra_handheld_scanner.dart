@@ -97,13 +97,27 @@ class ZebraHandheldScanner {
     return ZebraHandheldScannerPlatform.instance.cancelPairing();
   }
 
+  /// Returns `true` when a scanner is saved, so [reconnect] can connect to it.
+  ///
+  /// A scanner is saved when it connects, and stays saved until
+  /// [forgetScanner]. This method does not use Bluetooth and never shows a
+  /// permission prompt, so it is safe to call at app launch.
+  Future<bool> hasSavedScanner() {
+    return ZebraHandheldScannerPlatform.instance.hasSavedScanner();
+  }
+
   /// Starts reconnection to the saved scanner, and only to that scanner.
   ///
   /// Returns `true` when the scanner is connected within [timeout].
-  /// Returns `false` when no scanner is saved, Bluetooth is off, or the
-  /// timeout expires. After a timeout, the plugin keeps trying in the
-  /// background (state [ScannerConnectionState.reconnecting]) until the
-  /// scanner connects or you call [disconnect] or [forgetScanner].
+  /// Returns `false` at once, and starts nothing, when no scanner is saved or
+  /// the Bluetooth permission is not granted (this method never shows the
+  /// permission prompt). Otherwise it returns `false` when the timeout
+  /// expires, and the plugin keeps trying in the background (state
+  /// [ScannerConnectionState.reconnecting]) until the scanner connects or you
+  /// call [disconnect] or [forgetScanner].
+  ///
+  /// When Bluetooth is off or not ready yet (iOS, right after launch), the
+  /// reconnection starts anyway and connects once Bluetooth is on.
   /// Calling this method again does not start a second connection.
   ///
   /// The scanner is connected only while the app is in the foreground. In the

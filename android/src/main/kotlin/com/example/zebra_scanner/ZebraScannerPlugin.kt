@@ -139,6 +139,9 @@ class ZebraScannerPlugin : FlutterPlugin, MethodCallHandler, ActivityAware, Plug
                 cancelPairing()
                 result.success(null)
             }
+            "hasSavedScanner" -> {
+                result.success(savedDeviceMac() != null)
+            }
             "reconnect" -> {
                 reconnect(call, result)
             }
@@ -230,6 +233,13 @@ class ZebraScannerPlugin : FlutterPlugin, MethodCallHandler, ActivityAware, Plug
     }
 
     private fun savedDeviceMac(): String? = prefs()?.getString(PREF_LAST_MAC, null)
+
+    /** Checks the permission a connection needs, without asking for it. Android 11 and older need none at runtime. */
+    private fun hasConnectPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val context = activity ?: appContext ?: return false
+        return context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+    }
 
     // endregion
 
@@ -551,8 +561,16 @@ class ZebraScannerPlugin : FlutterPlugin, MethodCallHandler, ActivityAware, Plug
             return
         }
 
-        val bluetoothAdapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
-        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled) {
+        // Without the permission every connection attempt fails, so the reconnection would retry forever.
+        if (!hasConnectPermission()) {
+            log("reconnect: Bluetooth permission is not granted")
+            result.success(false)
+            return
+        }
+
+        // No Bluetooth hardware. When Bluetooth is only off, the reconnection starts anyway:
+        // attemptReconnect waits for Bluetooth to turn on.
+        if (android.bluetooth.BluetoothAdapter.getDefaultAdapter() == null) {
             result.success(false)
             return
         }

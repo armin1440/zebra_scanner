@@ -38,6 +38,12 @@ class MethodChannelZebraHandheldScanner extends ZebraHandheldScannerPlatform {
   }
 
   @override
+  Future<bool> hasSavedScanner() async {
+    final result = await methodChannel.invokeMethod<bool>('hasSavedScanner');
+    return result ?? false;
+  }
+
+  @override
   Future<bool> reconnect({
     Duration timeout = const Duration(seconds: 5),
   }) async {

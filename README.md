@@ -99,10 +99,15 @@ On iOS the token is 4 random bytes, kept until `forgetScanner()`. iOS connects o
 
 **Reconnect to the saved scanner:**
 ```dart
-// true if connected within the timeout. Otherwise the plugin keeps trying,
-// only with the saved scanner, until disconnect() or forgetScanner().
-bool ok = await _zebraScannerPlugin.reconnect();
+// No Bluetooth use and no permission prompt: safe at app launch.
+if (await _zebraScannerPlugin.hasSavedScanner()) {
+  // true if connected within the timeout. Otherwise the plugin keeps trying,
+  // only with the saved scanner, until disconnect() or forgetScanner().
+  bool ok = await _zebraScannerPlugin.reconnect();
+}
 ```
+
+`reconnect()` never shows the permission prompt: without the Bluetooth permission it returns `false` and starts nothing. When Bluetooth is off, or not ready yet right after launch on iOS, the reconnection starts anyway and connects once Bluetooth is on.
 
 The scanner is connected only while the app is in the foreground, on iOS and Android. When the app goes to the background, the device is locked or the app terminates, the plugin disconnects the scanner (or stops the reconnection) and keeps it saved. The state is `reconnecting` until the app returns and the scanner connects again. When the link drops in the foreground (distance, sleep, Bluetooth off), the plugin closes the connection and reconnects to the saved scanner.
 

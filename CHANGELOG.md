@@ -1,3 +1,9 @@
+## 1.0.6
+
+* New `hasSavedScanner()`: tells whether a scanner is saved, without using Bluetooth and without a permission prompt, so an app can decide at launch whether to call `reconnect`.
+* `reconnect` no longer gives up when Bluetooth is off. It starts the reconnection (state `reconnecting`), which connects once Bluetooth is on. On iOS this also covers the call right after launch, when the Bluetooth state is not known yet and `reconnect` used to return `false` at once unless `requestPermissions` ran first.
+* `reconnect` now returns `false` at once, and starts nothing, when the Bluetooth permission is not granted. It never shows the permission prompt. Android: before, every attempt failed and the reconnection retried forever. iOS: before, `reconnect` could show the prompt when the user was never asked.
+
 ## 1.0.5
 
 * Android: the plugin no longer leaves a hidden connection behind that can hold the scanner without the app knowing (the scanner LED is off, no phone shows it, only turning Bluetooth off frees it). The vendor SDK connects with `autoConnect`, so every connection that is not closed reconnects by itself whenever the scanner advertises, for example while another phone pairs it. The plugin now tracks every connection it opens and closes each one it stops using: the reconnection attempt in flight when the reconnection stops, the app goes to the background, pairing starts or the scanner is disconnected; a pairing connection still in flight when pairing is cancelled or started again; and all connections when the plugin detaches.

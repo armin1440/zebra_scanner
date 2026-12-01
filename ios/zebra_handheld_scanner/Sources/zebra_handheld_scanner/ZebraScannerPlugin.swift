@@ -192,6 +192,10 @@ public class ZebraScannerPlugin: NSObject, FlutterPlugin, CBCentralManagerDelega
             }
             result(nil)
 
+        case "hasSavedScanner":
+            // Reads only the saved identifier: the manager is not created, so no prompt appears.
+            result(savedDeviceId != nil)
+
         case "reconnect":
             let timeoutMs = args?["timeoutMs"] as? Int ?? 5000
             reconnect(timeoutMs: timeoutMs, result: result)
@@ -395,6 +399,14 @@ public class ZebraScannerPlugin: NSObject, FlutterPlugin, CBCentralManagerDelega
         return UUID(uuidString: value)
     }
 
+    /// Reads the Bluetooth permission without creating the manager, so no prompt appears.
+    private var hasBluetoothPermission: Bool {
+        if #available(iOS 13.1, *) {
+            return CBCentralManager.authorization == .allowedAlways
+        }
+        return true
+    }
+
     private func reconnect(timeoutMs: Int, result: @escaping FlutterResult) {
         guard let savedId = savedDeviceId else {
             log("reconnect: no saved scanner")
@@ -405,8 +417,15 @@ public class ZebraScannerPlugin: NSObject, FlutterPlugin, CBCentralManagerDelega
             result(true)
             return
         }
-        guard centralManager.state == .poweredOn else {
-            log("reconnect: Bluetooth state is \(centralManager.state.rawValue), not poweredOn")
+        // Checked before the manager is created: creating it would show the prompt when the user was never asked.
+        guard hasBluetoothPermission else {
+            log("reconnect: Bluetooth permission is not granted")
+            result(false)
+            return
+        }
+        let state = centralManager.state
+        if state == .unsupported || state == .unauthorized {
+            log("reconnect: Bluetooth state is \(state.rawValue), cannot reconnect")
             result(false)
             return
         }
@@ -416,12 +435,17 @@ public class ZebraScannerPlugin: NSObject, FlutterPlugin, CBCentralManagerDelega
                 reconnectTarget = nil
                 cancelConnection(old)
             }
-            if let peripheral = knownPeripheral(savedId) {
+            // iOS answers retrievePeripherals only when Bluetooth is on.
+            if state == .poweredOn, let peripheral = knownPeripheral(savedId) {
                 log("reconnect: iOS knows \(savedId) (state \(peripheral.state.rawValue)), connection pending")
                 reconnectTarget = peripheral
                 unresolvedReconnectId = nil
-            } else {
+            } else if state == .poweredOn {
                 log("reconnect: iOS does not know \(savedId), scanning for it")
+                unresolvedReconnectId = savedId
+            } else {
+                // Off, or not ready yet right after launch: centralManagerDidUpdateState goes on when it is on.
+                log("reconnect: Bluetooth state is \(state.rawValue), waiting for poweredOn")
                 unresolvedReconnectId = savedId
             }
         }
@@ -965,6 +989,14 @@ public class ZebraScannerPlugin: NSObject, FlutterPlugin, CBCentralManagerDelega
         }
         switch central.state {
         case .poweredOn:
+            // reconnect was called while Bluetooth was off or not ready: iOS can now say if it knows the scanner.
+            // Otherwise updateScan looks for it.
+            if reconnectTarget == nil, ownerPeripheral == nil, let id = unresolvedReconnectId,
+               let peripheral = knownPeripheral(id) {
+                log("reconnect: Bluetooth is on, iOS knows \(id), connection pending")
+                unresolvedReconnectId = nil
+                reconnectTarget = peripheral
+            }
             if reconnectTarget != nil {
                 startReconnect()
             }

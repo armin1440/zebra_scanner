@@ -41,6 +41,10 @@ abstract class ZebraHandheldScannerPlatform extends PlatformInterface {
     throw UnimplementedError('cancelPairing() has not been implemented.');
   }
 
+  Future<bool> hasSavedScanner() {
+    throw UnimplementedError('hasSavedScanner() has not been implemented.');
+  }
+
   Future<bool> reconnect({Duration timeout = const Duration(seconds: 5)}) {
     throw UnimplementedError('reconnect() has not been implemented.');
   }

@@ -233,6 +233,7 @@ void main() {
               case 'startPairing':
                 return '%%SpecCodeBA4403A1B2C3D4';
               case 'reconnect':
+              case 'hasSavedScanner':
                 return true;
               case 'getConnectionState':
                 return 'reconnecting';
@@ -260,6 +261,11 @@ void main() {
         isTrue,
       );
       expect(calls.single.arguments, {'timeoutMs': 2000});
+    });
+
+    test('hasSavedScanner', () async {
+      expect(await plugin.hasSavedScanner(), isTrue);
+      expect(calls.single.method, 'hasSavedScanner');
     });
 
     test('getConnectionState', () async {
